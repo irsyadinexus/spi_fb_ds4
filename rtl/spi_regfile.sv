@@ -1,0 +1,410 @@
+//==============================================================================
+// spi_regfile.sv
+// Memory-Mapped Register File for SPI Controller — Host CPU Interface
+//
+// Register Map (word-aligned, 32-bit wide):
+//   Address  Name    Access  Reset          Description
+//   0x00     SPI_CR  R/W     0x00000000     Control (bit 0=start, 1=soft_reset)
+//   0x01     SPI_SR  R       (status)       Status (bits: 0=busy,1=done,2=tx_ready,
+//                                            3=rx_valid,4=rx_busy,5=irq)
+//   0x02     SPI_DR  R/W     0x00000000     Data (write=TX, read=RX) [DATA_WIDTH-1:0]
+//   0x03     SPI_CKDIV R/W   0x00000018     Clock divider [15:0] (reset=24 → ~1 MHz @ 50 MHz)
+//   0x04     SPI_CFG R/W     0x00000070     Config: bit0=mode,1=cpol,2=cpha,
+//                                            3=bit_order, [7:4]=data_bits
+//   0x05     SPI_IER R/W     0x00000000     Interrupt enable: bit0=done,1=rx_valid,
+//                                            2=error
+//   0x06     SPI_ISR R/WC    0x00000000     Interrupt status: bit0=done,1=rx_valid,
+//                                            2=error (OR of all ER bits)
+//   0x07     SPI_ER  R/WC    0x00000000     Error status: bit0=timeout,1=mode_fault,
+//                                            2=rx_overrun (W1C)
+//
+// Error detection features:
+//   - Timeout watchdog: 16-bit counter runs while spi_busy is high; overflow
+//     (65536 cycles at 50 MHz ≈ 1.3 ms) sets TIMEOUT_ERR.
+//   - Mode fault: writing SPI_CFG while spi_busy is high sets MODE_FAULT.
+//     (The shadow registers still defer the actual config change until idle,
+//     but the CPU is warned about the attempted mid-transfer write.)
+//   - RX overrun: a new rx_valid event fires while the previous rx_valid_is
+//     bit is still pending (CPU hasn't read DR in time), setting RX_OVERRUN.
+//
+// Bus Protocol (synchronous, single-cycle):
+//   1. Cycle 0: Assert reg_cs + reg_we/reg_addr/reg_wdata
+//   2. Cycle 1: reg_ack = 1; for reads, reg_rdata is valid
+//   3. Cycle 2: Deassert reg_cs
+//
+// IRQ: combinational OR of (ISR & IER) = (done & done_ie) | (rx_valid & rx_valid_ie)
+//      | (error & err_ie)
+//==============================================================================
+
+`timescale 1ns / 1ps
+
+import spi_pkg::*;
+
+module spi_regfile #(
+  parameter int DATA_WIDTH = 8,
+  parameter int NUM_SS    = 1
+) (
+  input  logic        clk,
+  input  logic        rst_n,
+
+  // Host CPU bus interface
+  input  logic        reg_cs,
+  input  logic        reg_we,
+  input  logic [4:0]  reg_addr,
+  input  logic [31:0] reg_wdata,
+  output logic [31:0] reg_rdata,
+  output logic        reg_ack,
+  output logic        irq,
+
+  // SPI core interface — TX
+  output logic [DATA_WIDTH-1:0] tx_data,
+  output logic        tx_valid,
+  input  logic        tx_ready,
+
+  // SPI core interface — RX
+  input  logic [DATA_WIDTH-1:0] rx_data,
+  input  logic        rx_valid,
+  output logic        rx_ready,
+
+  // SPI core status
+  input  logic        spi_busy,
+  input  logic        spi_done,
+
+  // Configuration outputs (drive spi_top shadow register inputs)
+  output logic        cfg_wr,
+  output logic        cfg_mode,
+  output logic        cfg_cpol,
+  output logic        cfg_cpha,
+  output logic        cfg_bit_order,
+  output logic [15:0] cfg_clk_div,
+  output logic [3:0]  cfg_data_bits,
+  output logic [2:0]  cfg_ss_sel,
+  output logic        cfg_chain,
+
+  // Soft reset pulse (for future use)
+  output logic        soft_reset
+);
+
+  // ===========================================================================
+  // Register address constants
+  // ===========================================================================
+  localparam logic [4:0] ADDR_CR    = 5'h00;
+  localparam logic [4:0] ADDR_SR    = 5'h01;
+  localparam logic [4:0] ADDR_DR    = 5'h02;
+  localparam logic [4:0] ADDR_CKDIV = 5'h03;
+  localparam logic [4:0] ADDR_CFG   = 5'h04;
+  localparam logic [4:0] ADDR_IER   = 5'h05;
+  localparam logic [4:0] ADDR_ISR   = 5'h06;
+  localparam logic [4:0] ADDR_ER    = 5'h07;
+
+  // ===========================================================================
+  // cfg_data_bits range limit
+  //
+  // The SPI core's 4-bit bit_cnt counter means cfg_data_bits must be < DATA_WIDTH
+  // (otherwise last_bit detection fails and behavior is undefined). This is the
+  // synthesizable clamp — the simulation-only assertion in spi_master/slave is a
+  // secondary check.
+  // ===========================================================================
+  localparam logic [3:0] CFG_DATA_BITS_MAX = (DATA_WIDTH <= 16) ? DATA_WIDTH[3:0] - 4'd1 : 4'd15;
+
+  // ===========================================================================
+  // cfg_ss_sel range limit
+  //
+  // cfg_ss_sel selects which SS line to assert in master mode. Values
+  // >= NUM_SS index past the generated ss_n array, causing no CS to fire.
+  // Clamp to max valid index (NUM_SS-1, capped at 7 since field is 3 bits).
+  // ===========================================================================
+  localparam logic [2:0] CFG_SS_SEL_MAX = (NUM_SS >= 8) ? 3'd7 : NUM_SS[2:0] - 3'd1;
+
+  // ===========================================================================
+  // Writable register storage
+  // ===========================================================================
+
+  // SPI_CR (bits)
+  logic        cr_start_q;
+  logic        cr_soft_reset_q;
+
+  // SPI_DR — stored TX data
+  logic [DATA_WIDTH-1:0] dr_tx_data_q;
+
+  // SPI_CKDIV
+  logic [15:0] ckdiv_q;
+
+  // SPI_CFG (bits)
+  logic        cfg_mode_q;
+  logic        cfg_cpol_q;
+  logic        cfg_cpha_q;
+  logic        cfg_bit_order_q;
+  logic [3:0]  cfg_data_bits_q;
+  logic [2:0]  cfg_ss_sel_q;
+  logic        cfg_chain_q;
+
+  // SPI_IER
+  logic        ier_done_q;
+  logic        ier_rx_valid_q;
+  logic        ier_err_q;
+
+  // SPI_ISR — interrupt status (sticky, write-1-to-clear)
+  logic        isr_done_q;
+  logic        isr_rx_valid_q;
+
+  // SPI_ER — error status (sticky, write-1-to-clear)
+  logic        er_timeout_q;
+  logic        er_mode_fault_q;
+  logic        er_rx_overrun_q;
+
+  // ===========================================================================
+  // Edge detection for interrupt/error events
+  // ===========================================================================
+  logic spi_done_prev, rx_valid_prev;
+  logic done_evt, rx_valid_evt;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      spi_done_prev <= 1'b0;
+      rx_valid_prev <= 1'b0;
+    end else begin
+      spi_done_prev <= spi_done;
+      rx_valid_prev <= rx_valid;
+    end
+  end
+
+  assign done_evt     =  spi_done & ~spi_done_prev;
+  assign rx_valid_evt =  rx_valid & ~rx_valid_prev;
+
+  // Combinational wires for error detection
+  wire rx_overrun_evt;
+  wire isr_err_q;
+
+  // ===========================================================================
+  // Error detection: Transfer timeout watchdog
+  //
+  // A 16-bit counter runs while spi_busy is high. At overflow (65535+1 cycles)
+  // it fires the timeout_ovf event. This catches stuck transfers due to
+  // external slave holding SCLK or other bus errors.
+  // 65536 cycles @ 50 MHz ≈ 1.3 ms (far longer than any normal SPI transfer).
+  // ===========================================================================
+  logic [15:0] watchdog_cnt;
+  logic        timeout_ovf;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      watchdog_cnt <= '0;
+      timeout_ovf  <= 1'b0;
+    end else begin
+      timeout_ovf <= 1'b0;
+      if (spi_busy) begin
+        if (&watchdog_cnt) begin
+          // All bits 1, next increment will overflow
+          watchdog_cnt <= '0;
+          timeout_ovf  <= 1'b1;
+        end else begin
+          watchdog_cnt <= watchdog_cnt + 1'b1;
+        end
+      end else begin
+        watchdog_cnt <= '0;
+      end
+    end
+  end
+
+  // ===========================================================================
+  // Error detection: Mode fault
+  //
+  // The CPU wrote to SPI_CFG while a transfer was in progress. The shadow
+  // register mechanism safely defers the config change, but the CPU should
+  // be warned about the attempted mid-transfer write.
+  // ===========================================================================
+  logic mode_fault_evt;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n)
+      mode_fault_evt <= 1'b0;
+    else
+      mode_fault_evt <= (reg_cs && reg_we && reg_addr == ADDR_CFG && spi_busy);
+  end
+
+  // ===========================================================================
+  // Error detection: RX overrun
+  //
+  // A new rx_valid event arrived while the previous rx_valid_is bit was still
+  // pending (CPU hasn't read DR yet). The old RX data was silently overwritten.
+  // ===========================================================================
+  assign rx_overrun_evt = rx_valid_evt & isr_rx_valid_q;
+
+  // ===========================================================================
+  // Register writes
+  // ===========================================================================
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      cr_start_q        <= 1'b0;
+      cr_soft_reset_q    <= 1'b0;
+      dr_tx_data_q       <= '0;
+      ckdiv_q            <= 16'd24;  // ~1 MHz at 50 MHz system clock
+      cfg_mode_q         <= 1'b0;    // master
+      cfg_cpol_q         <= 1'b0;
+      cfg_cpha_q         <= 1'b0;
+      cfg_bit_order_q    <= 1'b0;    // MSB-first
+      cfg_data_bits_q    <= CFG_DATA_BITS_MAX;  // clamps to max valid for DATA_WIDTH
+      cfg_ss_sel_q       <= 3'd0;    // SS0 (first slave)
+      cfg_chain_q        <= 1'b0;    // normal mode
+      ier_done_q         <= 1'b0;
+      ier_rx_valid_q     <= 1'b0;
+      ier_err_q          <= 1'b0;
+      isr_done_q         <= 1'b0;
+      isr_rx_valid_q     <= 1'b0;
+      er_timeout_q       <= 1'b0;
+      er_mode_fault_q    <= 1'b0;
+      er_rx_overrun_q    <= 1'b0;
+    end else begin
+      // Default: auto-clear start and soft_reset bits after one cycle
+      cr_start_q        <= 1'b0;
+      cr_soft_reset_q    <= 1'b0;
+
+      // Interrupt status: set on events, W1C on writes
+      if (done_evt)         isr_done_q     <= 1'b1;
+      if (rx_valid_evt)     isr_rx_valid_q <= 1'b1;
+
+      // Error status: set on error events, W1C on writes
+      if (timeout_ovf)      er_timeout_q    <= 1'b1;
+      if (mode_fault_evt)   er_mode_fault_q <= 1'b1;
+      if (rx_overrun_evt)   er_rx_overrun_q <= 1'b1;
+
+      // ISR err bit: OR of all error status bits (derived combinational below)
+
+      // Register writes
+      if (reg_cs && reg_we) begin
+        unique case (reg_addr)
+          ADDR_CR: begin
+            cr_start_q        <= reg_wdata[0];
+            cr_soft_reset_q    <= reg_wdata[1];
+          end
+          ADDR_DR: begin
+            dr_tx_data_q <= reg_wdata[DATA_WIDTH-1:0];
+          end
+          ADDR_CKDIV: begin
+            ckdiv_q <= reg_wdata[15:0];
+          end
+          ADDR_CFG: begin
+            cfg_mode_q      <= reg_wdata[0];
+            cfg_cpol_q      <= reg_wdata[1];
+            cfg_cpha_q      <= reg_wdata[2];
+            cfg_bit_order_q <= reg_wdata[3];
+            // Synthesizable range clamp: cfg_data_bits must be < DATA_WIDTH
+            cfg_data_bits_q <= (reg_wdata[7:4] <= CFG_DATA_BITS_MAX) ? reg_wdata[7:4] : CFG_DATA_BITS_MAX;
+            // Synthesizable range clamp: cfg_ss_sel must be < NUM_SS
+            cfg_ss_sel_q    <= (reg_wdata[10:8] <= CFG_SS_SEL_MAX) ? reg_wdata[10:8] : CFG_SS_SEL_MAX;
+            cfg_chain_q     <= reg_wdata[11];
+          end
+          ADDR_IER: begin
+            ier_done_q     <= reg_wdata[0];
+            ier_rx_valid_q <= reg_wdata[1];
+            ier_err_q      <= reg_wdata[2];
+          end
+          ADDR_ISR: begin
+            if (reg_wdata[0]) isr_done_q     <= 1'b0;
+            if (reg_wdata[1]) isr_rx_valid_q <= 1'b0;
+            if (reg_wdata[2]) begin
+              er_timeout_q    <= 1'b0;
+              er_mode_fault_q <= 1'b0;
+              er_rx_overrun_q <= 1'b0;
+            end
+          end
+          ADDR_ER: begin
+            if (reg_wdata[0]) er_timeout_q    <= 1'b0;
+            if (reg_wdata[1]) er_mode_fault_q <= 1'b0;
+            if (reg_wdata[2]) er_rx_overrun_q <= 1'b0;
+          end
+        endcase
+      end
+    end
+  end
+
+  // ---------------------------------------------------------------------------
+  // ISR err bit: combinational OR of all active error flags
+  // ---------------------------------------------------------------------------
+  assign isr_err_q = er_timeout_q | er_mode_fault_q | er_rx_overrun_q;
+
+  // ===========================================================================
+  // Register reads
+  // ===========================================================================
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      reg_ack   <= 1'b0;
+      reg_rdata <= '0;
+    end else begin
+      reg_ack <= reg_cs;
+      if (reg_cs && !reg_we) begin
+        unique case (reg_addr)
+          ADDR_CR:    reg_rdata <= {30'd0, cr_soft_reset_q, cr_start_q};
+          ADDR_SR:    reg_rdata <= {26'd0, irq, 1'b0, rx_valid, tx_ready, spi_done, spi_busy};
+          ADDR_DR:    reg_rdata <= {{32-DATA_WIDTH{1'b0}}, rx_data};
+          ADDR_CKDIV: reg_rdata <= {16'd0, ckdiv_q};
+          ADDR_CFG:   reg_rdata <= {20'd0, cfg_chain_q, cfg_ss_sel_q, cfg_data_bits_q, cfg_bit_order_q, cfg_cpha_q, cfg_cpol_q, cfg_mode_q};
+          ADDR_IER:   reg_rdata <= {29'd0, ier_err_q, ier_rx_valid_q, ier_done_q};
+          ADDR_ISR:   reg_rdata <= {29'd0, isr_err_q, isr_rx_valid_q, isr_done_q};
+          ADDR_ER:    reg_rdata <= {29'd0, er_rx_overrun_q, er_mode_fault_q, er_timeout_q};
+          default:    reg_rdata <= '0;
+        endcase
+      end else begin
+        reg_rdata <= '0;
+      end
+    end
+  end
+
+  // ===========================================================================
+  // Pulse generation: cfg_wr (1-cycle pulse when CFG is written)
+  // ===========================================================================
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n)
+      cfg_wr <= 1'b0;
+    else
+      cfg_wr <= (reg_cs && reg_we && reg_addr == ADDR_CFG);
+  end
+
+  // ===========================================================================
+  // Pulse generation: soft_reset (1-cycle pulse when CR bit 1 is set)
+  // ===========================================================================
+  assign soft_reset = cr_soft_reset_q;
+
+  // ===========================================================================
+  // TX data path: drive from internal storage, pulse tx_valid
+  // ===========================================================================
+  assign tx_data = dr_tx_data_q;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n)
+      tx_valid <= 1'b0;
+    else if (reg_cs && reg_we && reg_addr == ADDR_DR)
+      tx_valid <= 1'b1;
+    else if (tx_valid && tx_ready)
+      tx_valid <= 1'b0;
+    else
+      tx_valid <= 1'b0;  // self-clearing
+  end
+
+  // ===========================================================================
+  // RX ready: always 1 (auto-acknowledge). Sticky ISR/ER bits capture events
+  // for CPU polling so there's no need to hold rx_valid manually.
+  // ===========================================================================
+  assign rx_ready = 1'b1;
+
+  // ===========================================================================
+  // Configuration outputs: drive from stored register values
+  // ===========================================================================
+  assign cfg_mode      = cfg_mode_q;
+  assign cfg_cpol      = cfg_cpol_q;
+  assign cfg_cpha      = cfg_cpha_q;
+  assign cfg_bit_order = cfg_bit_order_q;
+  assign cfg_clk_div   = ckdiv_q;
+  assign cfg_data_bits = cfg_data_bits_q;
+  assign cfg_ss_sel    = cfg_ss_sel_q;
+  assign cfg_chain     = cfg_chain_q;
+
+  // ===========================================================================
+  // Interrupt output: OR of masked interrupt status bits
+  // ===========================================================================
+  assign irq = (isr_done_q    & ier_done_q)
+             | (isr_rx_valid_q & ier_rx_valid_q)
+             | (isr_err_q      & ier_err_q);
+
+endmodule : spi_regfile

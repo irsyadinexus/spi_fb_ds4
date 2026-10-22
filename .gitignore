@@ -1,0 +1,19 @@
+# Build and simulation directories
+build/
+obj_dir/
+obj_dir_*/
+
+# Waveform dumps and simulation outputs
+*.vcd
+*.lxt
+*.lxt2
+*.vpd
+*.fst
+*.vvp
+*.log
+
+# Windows / WSL Zone Identifiers & Editor artifacts
+*Zone.Identifier*
+.DS_Store
+*~
+*.swp
