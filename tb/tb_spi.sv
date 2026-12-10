@@ -3,18 +3,19 @@
 // Comprehensive SPI Controller Testbench -- Register File Interface
 //
 // Host CPU accesses the SPI controller through a memory-mapped register file:
-//   SPI_CR    (0x00) -- Control:       bit0=start, bit1=soft_reset
+//   SPI_CR    (0x00) -- Control:       bit0=reserved, bit1=soft_reset
 //   SPI_SR    (0x01) -- Status:        bit0=busy, bit1=done, bit2=tx_ready,
-//                                      bit3=rx_valid, bit4=rx_busy, bit5=irq
+//                                      bit3=rx_valid, bit4=reserved, bit5=irq
 //   SPI_DR    (0x02) -- Data:          write=TX, read=RX
 //   SPI_CKDIV (0x03) -- Clock Divider: lower 16 bits
 //   SPI_CFG   (0x04) -- Config:        bit0=mode, bit1=cpol, bit2=cpha,
-//                                      bit3=bit_order, [7:4]=data_bits,
-//                                      [10:8]=ss_sel, [11]=chain_en
+//                                      bit3=bit_order, [7:4]=data_bits (N-1),
+//                                      [10:8]=ss_sel, [11]=chain_en, [12]=loopback_en
 //   SPI_IER   (0x05) -- Interrupt Enable:  bit0=done, bit1=rx_valid, bit2=error
 //   SPI_ISR   (0x06) -- Interrupt Status:  bit0=done, bit1=rx_valid, bit2=error (W1C)
 //   SPI_ER    (0x07) -- Error Status:      bit0=timeout, bit1=mode_fault,
 //                                          bit2=rx_overrun (W1C)
+//   SPI_TO    (0x08) -- Timeout threshold: [15:0], 0=disabled
 //
 // Validates all user configurations:
 //   - 4 SPI modes (CPOL/CPHA combinations)
@@ -2121,8 +2122,8 @@ module tb_spi();
     $display("==================================================================");
     $display("  SPI Controller -- Comprehensive Verification");
     $display("  Register file interface + loopback + slave-mode tests");
-    $display("  4 modes x 2 bit orders x 2 freqs x 4 data widths = 64 configs");
-    $display("  + variable-width tests + register/interrupt/error tests");
+    $display("  46 master configs (8-bit matrix + variable-width sweeps)");
+    $display("  + protocol checker + register/interrupt/error tests");
     $display("  Each: All-0s + All-1s + Random (8 bytes each)");
     $display("==================================================================");
 

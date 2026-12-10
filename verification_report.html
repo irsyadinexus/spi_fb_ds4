@@ -335,7 +335,7 @@
   <div class="badge-row">
     <span class="badge green">● 0 errors (both simulators)</span>
     <span class="badge blue">● 5 RTL modules</span>
-    <span class="badge purple">● 4,063 RTL+TB lines</span>
+    <span class="badge purple">● 4,090 RTL+TB lines</span>
     <span class="badge cyan">● 50 MHz system clock</span>
   </div>
 </div>
@@ -376,7 +376,7 @@
 <!-- RTL MODULES -->
 <!-- ============================================================ -->
 <div class="section">
-  <h2>RTL Modules <span class="count">(5 files, 1,402 lines)</span></h2>
+  <h2>RTL Modules <span class="count">(5 files, 1,413 lines)</span></h2>
   <div class="module-grid">
     <div class="module-card">
       <div class="mod-name">spi_pkg.sv <span class="mod-lines">89 lines</span></div>
@@ -902,12 +902,12 @@
         <tr><th>File</th><th>Lines</th><th>Purpose</th></tr>
       </thead>
       <tbody>
-        <tr><td style="font-family:var(--mono)">rtl/spi_pkg.sv</td><td>83</td><td>Register address map and parameter definitions</td></tr>
+        <tr><td style="font-family:var(--mono)">rtl/spi_pkg.sv</td><td>85</td><td>Register address map and parameter definitions</td></tr>
         <tr><td style="font-family:var(--mono)">rtl/spi_master.sv</td><td>303</td><td>SPI master FSM with configurable mode, data width, and frequency</td></tr>
         <tr><td style="font-family:var(--mono)">rtl/spi_slave.sv</td><td>314</td><td>SPI slave FSM with chain mode support for daisy chain</td></tr>
-        <tr><td style="font-family:var(--mono)">rtl/spi_regfile.sv</td><td>426</td><td>Memory-mapped register file with error/IRQ logic</td></tr>
+        <tr><td style="font-family:var(--mono)">rtl/spi_regfile.sv</td><td>435</td><td>Memory-mapped register file with error/IRQ logic</td></tr>
         <tr><td style="font-family:var(--mono)">rtl/spi_top.sv</td><td>276</td><td>Top-level integration with master/slave mux and mode fault detection</td></tr>
-        <tr><td style="font-family:var(--mono)">tb/tb_spi.sv</td><td>2,358</td><td>Comprehensive testbench with register interface, DUT slave, daisy chain tests</td></tr>
+        <tr><td style="font-family:var(--mono)">tb/tb_spi.sv</td><td>2,374</td><td>Comprehensive testbench with register interface, DUT slave, daisy chain tests</td></tr>
         <tr><td style="font-family:var(--mono)">tb/tb_spi16.sv</td><td>303</td><td>Focused DATA_WIDTH=16 regression (1/2/4/8/16-bit widths)</td></tr>
         <tr><td style="font-family:var(--mono)">verilator/testbench.cpp</td><td>24</td><td>Deprecated C++ testbench stub (points to make veri-sim-sv)</td></tr>
         <tr><td style="font-family:var(--mono)">add_tb_spi_signals.tcl</td><td>133</td><td>GTKWave signal preset (current hierarchy, v3.3+ compatible)</td></tr>
