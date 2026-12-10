@@ -31,7 +31,8 @@ module spi_slave #(
   input  logic        ss_n,
   input  logic        sclk,
   input  logic        mosi,
-  output logic        miso
+  output logic        miso,
+  output logic        miso_oe
 );
 
   // ---------------------------------------------------------------------------
@@ -245,7 +246,8 @@ module spi_slave #(
         miso = cfg_bit_order ? sr_tx[0] : sr_tx[DATA_WIDTH-1];
       end
     end else begin
-      miso = 1'bz;
+      // Split-port design: output data is gated externally by miso_oe.
+      miso = 1'b0;
     end
   end
 
@@ -304,5 +306,8 @@ module spi_slave #(
   // Busy
   // ---------------------------------------------------------------------------
   assign spi_busy = (state == ST_DATA);
+
+  // Split-port MISO output enable: drive only while selected (synchronized SS low).
+  assign miso_oe = ~ss_n_q;
 
 endmodule : spi_slave

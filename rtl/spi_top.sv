@@ -39,11 +39,22 @@ module spi_top #(
   output logic        reg_ack,
   output logic        irq,
 
-  // SPI bus
-  output logic [NUM_SS-1:0] ss_n,  // Multi-drop chip-select outputs
-  output logic        sclk,
-  inout  wire         mosi,
-  inout  wire         miso
+  // SPI bus — split pins for ASIC I/O pads
+  //   *_i  : input from the pad
+  //   *_o  : output data to the pad
+  //   *_oe : output enable (1 = drive pad, 0 = high-Z)
+  input  logic [NUM_SS-1:0] ss_n_i,
+  output logic [NUM_SS-1:0] ss_n_o,
+  output logic [NUM_SS-1:0] ss_n_oe,
+  input  logic              sclk_i,
+  output logic              sclk_o,
+  output logic              sclk_oe,
+  input  logic              mosi_i,
+  output logic              mosi_o,
+  output logic              mosi_oe,
+  input  logic              miso_i,
+  output logic              miso_o,
+  output logic              miso_oe
 );
 
   // ===========================================================================
@@ -160,6 +171,7 @@ module spi_top #(
   logic mst_busy, mst_done;
 
   logic miso_o_slv;
+  logic slv_miso_oe;
   logic [DATA_WIDTH-1:0] slv_rx_data;
   logic slv_rx_valid, slv_tx_ready, slv_busy;
   logic ss_n_i_slv, sclk_i_slv, mosi_i_slv;
@@ -168,42 +180,31 @@ module spi_top #(
   assign mst_en = (cfg_mode_act == 1'b0);
 
   // ===========================================================================
-  // Bus connections — using active register values for glitch-free muxing
+  // Pad-facing outputs and output enables
   // ===========================================================================
-  wire mosi_bus, miso_bus;
-  assign mosi_bus = mosi;
-  assign miso_bus = miso;
+  // In master mode the controller drives SS/SCLK/MOSI and releases MISO.
+  // In slave mode it releases SS/SCLK/MOSI and drives MISO.
+  assign ss_n_o  = mst_en ? ss_n_mst : '0;
+  assign ss_n_oe = mst_en ? '1 : '0;
+  assign sclk_o  = sclk_mst;
+  assign sclk_oe = mst_en;
+  assign mosi_o  = mosi_o_mst;
+  assign mosi_oe = mst_en;
+  assign miso_o  = miso_o_slv;
+  assign miso_oe = ~mst_en && slv_miso_oe;
 
-  // MOSI: master drives in master mode, high-Z otherwise
-  assign mosi = mst_en ? (mosi_o_mst) : 1'bz;
+  // ===========================================================================
+  // Core-facing inputs
+  // ===========================================================================
+  // The internal slave observes the master's own SS/SCLK/MOSI in master mode;
+  // in slave mode it observes the external pads.
+  assign sclk_i_slv = mst_en ? sclk_mst : sclk_i;
+  assign ss_n_i_slv = mst_en ? ss_n_mst[cfg_ss_sel_act] : ss_n_i[0];
+  assign mosi_i_slv = mst_en ? mosi_o_mst : mosi_i;
 
-  // MISO: slave drives when slave mode and SS asserted, otherwise high-Z.
-  // In master mode the master reads from the physical MISO pin (miso_bus).
-  assign miso = (~mst_en) ? (miso_o_slv) : 1'bz;
-
-  // SCLK: master drives output in master mode
-  assign sclk      = mst_en ? sclk_mst : 1'bz;
-  assign sclk_i_slv = mst_en ? sclk_mst : sclk;
-
-  // SS_N: master drives output in master mode (multi-drop vector)
-  // In slave mode, all bits are high-Z; slave uses ss_n[0] for its SS input.
-  genvar g_ss;
-  generate
-    for (g_ss = 0; g_ss < NUM_SS; g_ss++) begin : gen_ss_out
-      assign ss_n[g_ss] = mst_en ? ss_n_mst[g_ss] : 1'bz;
-    end
-  endgenerate
-
-  // Internal slave SS input: in master mode, use the selected SS line;
-  // in slave mode, use the external SS pin (ss_n[0]).
-  assign ss_n_i_slv = mst_en ? ss_n_mst[cfg_ss_sel_act] : ss_n[0];
-
-  // MOSI to slave (always from the physical bus)
-  assign mosi_i_slv = mosi_bus;
-
-  // MISO to master: always from the physical pin (no internal loopback)
+  // MISO to master: external pad by default (internal loopback added in Phase 3)
   wire miso_to_mst;
-  assign miso_to_mst = miso_bus;
+  assign miso_to_mst = miso_i;
 
   // ===========================================================================
   // SPI Master
@@ -252,7 +253,8 @@ module spi_top #(
     .ss_n            (ss_n_i_slv),
     .sclk            (sclk_i_slv),
     .mosi            (mosi_i_slv),
-    .miso            (miso_o_slv)
+    .miso            (miso_o_slv),
+    .miso_oe         (slv_miso_oe)
   );
 
   // ===========================================================================

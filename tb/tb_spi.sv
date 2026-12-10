@@ -75,11 +75,32 @@ module tb_spi();
   pullup(miso);
 
   // ===========================================================================
+  // Split-port pad model (ASIC-style I/O)
+  //
+  // The DUT exposes separate input/output/output-enable ports. This TB models
+  // the board-level bidirectional nets by driving each pad from *_o when *_oe
+  // is high and feeding the resolved pad value back into *_i.
+  // ===========================================================================
+  logic [NUM_DUT_SS-1:0] ss_n_i, ss_n_o, ss_n_oe;
+  logic                  sclk_i, sclk_o, sclk_oe;
+  logic                  mosi_i, mosi_o, mosi_oe;
+  logic                  miso_i, miso_o, miso_oe;
+
+  assign ss_n   = ss_n_oe ? ss_n_o : 'z;
+  assign ss_n_i = ss_n;
+  assign sclk   = sclk_oe ? sclk_o : 1'bz;
+  assign sclk_i = sclk;
+  assign mosi   = mosi_oe ? mosi_o : 1'bz;
+  assign mosi_i = mosi;
+  assign miso   = miso_oe ? miso_o : 1'bz;
+  assign miso_i = miso;
+
+  // ===========================================================================
   // Slave-mode test support signals
   //
-  // slave_drv_mosi drives the mosi wire externally in slave mode (mosi is an
-  // inout port, so the testbench assign resolves with the DUT's 1'bz output).
-  // For ss_n and sclk, the task uses force/release which overrides DUT's tri-state.
+  // slave_drv_mosi drives the mosi pad net externally in slave mode; the DUT
+  // releases mosi (mosi_oe=0) in slave mode.
+  // For ss_n and sclk, the task uses force/release which overrides the pad net.
   // ===========================================================================
   logic        slave_test_active;
   logic        slave_drv_mosi;
@@ -113,7 +134,18 @@ module tb_spi();
   ) u_spi_master (
     .clk, .rst_n,
     .reg_cs, .reg_we, .reg_addr, .reg_wdata, .reg_rdata, .reg_ack, .irq,
-    .ss_n, .sclk, .mosi, .miso
+    .ss_n_i  (ss_n_i),
+    .ss_n_o  (ss_n_o),
+    .ss_n_oe (ss_n_oe),
+    .sclk_i  (sclk_i),
+    .sclk_o  (sclk_o),
+    .sclk_oe (sclk_oe),
+    .mosi_i  (mosi_i),
+    .mosi_o  (mosi_o),
+    .mosi_oe (mosi_oe),
+    .miso_i  (miso_i),
+    .miso_o  (miso_o),
+    .miso_oe (miso_oe)
   );
 
   // ===========================================================================
@@ -123,6 +155,7 @@ module tb_spi();
   logic        ext_sclk;
   logic        ext_mosi;
   wire         ext_miso;
+  wire         ext_miso_oe;
 
   logic        ext_cfg_cpol;
   logic        ext_cfg_cpha;
@@ -154,7 +187,8 @@ module tb_spi();
     .ss_n            (ext_ss_n),
     .sclk            (ext_sclk),
     .mosi            (ext_mosi),
-    .miso            (ext_miso)
+    .miso            (ext_miso),
+    .miso_oe         (ext_miso_oe)
   );
 
   // ===========================================================================
@@ -175,6 +209,8 @@ module tb_spi();
   logic        chain_mosi;
   wire         chain_slv1_miso;
   wire         chain_slv2_miso;
+  wire         chain_slv1_miso_oe;
+  wire         chain_slv2_miso_oe;
 
   logic        chain_cfg_cpol;
   logic        chain_cfg_cpha;
@@ -207,7 +243,8 @@ module tb_spi();
     .ss_n            (chain_ss_n),
     .sclk            (chain_sclk),
     .mosi            (chain_mosi),     // receives from external master
-    .miso            (chain_slv1_miso) // forwards to Slave 2's MOSI
+    .miso            (chain_slv1_miso),// forwards to Slave 2's MOSI
+    .miso_oe         (chain_slv1_miso_oe)
   );
 
   // Slave 2: normal mode (drives own TX data on MISO)
@@ -232,7 +269,8 @@ module tb_spi();
     .ss_n            (chain_ss_n),
     .sclk            (chain_sclk),
     .mosi            (chain_slv1_miso), // receives Slave 1's forwarded output
-    .miso            (chain_slv2_miso)  // drives own TX data back to master
+    .miso            (chain_slv2_miso), // drives own TX data back to master
+    .miso_oe         (chain_slv2_miso_oe)
   );
 
   // ===========================================================================
