@@ -38,7 +38,14 @@
 
 `timescale 1ns / 1ps
 
-import spi_pkg::*;
+import spi_pkg::REG_ADDR_CR;
+import spi_pkg::REG_ADDR_SR;
+import spi_pkg::REG_ADDR_DR;
+import spi_pkg::REG_ADDR_CKDIV;
+import spi_pkg::REG_ADDR_CFG;
+import spi_pkg::REG_ADDR_IER;
+import spi_pkg::REG_ADDR_ISR;
+import spi_pkg::REG_ADDR_ER;
 
 module spi_regfile #(
   parameter int DATA_WIDTH = 8,
@@ -64,7 +71,6 @@ module spi_regfile #(
   // SPI core interface — RX
   input  logic [DATA_WIDTH-1:0] rx_data,
   input  logic        rx_valid,
-  output logic        rx_ready,
 
   // SPI core status
   input  logic        spi_busy,
@@ -89,14 +95,14 @@ module spi_regfile #(
   // ===========================================================================
   // Register address constants
   // ===========================================================================
-  localparam logic [4:0] ADDR_CR    = 5'h00;
-  localparam logic [4:0] ADDR_SR    = 5'h01;
-  localparam logic [4:0] ADDR_DR    = 5'h02;
-  localparam logic [4:0] ADDR_CKDIV = 5'h03;
-  localparam logic [4:0] ADDR_CFG   = 5'h04;
-  localparam logic [4:0] ADDR_IER   = 5'h05;
-  localparam logic [4:0] ADDR_ISR   = 5'h06;
-  localparam logic [4:0] ADDR_ER    = 5'h07;
+  localparam logic [4:0] ADDR_CR    = REG_ADDR_CR;
+  localparam logic [4:0] ADDR_SR    = REG_ADDR_SR;
+  localparam logic [4:0] ADDR_DR    = REG_ADDR_DR;
+  localparam logic [4:0] ADDR_CKDIV = REG_ADDR_CKDIV;
+  localparam logic [4:0] ADDR_CFG   = REG_ADDR_CFG;
+  localparam logic [4:0] ADDR_IER   = REG_ADDR_IER;
+  localparam logic [4:0] ADDR_ISR   = REG_ADDR_ISR;
+  localparam logic [4:0] ADDR_ER    = REG_ADDR_ER;
 
   // ===========================================================================
   // cfg_data_bits range limit
@@ -318,6 +324,7 @@ module spi_regfile #(
             if (reg_wdata[1]) er_mode_fault_q <= 1'b0;
             if (reg_wdata[2]) er_rx_overrun_q <= 1'b0;
           end
+          default: ;
         endcase
       end
     end
@@ -390,7 +397,6 @@ module spi_regfile #(
   // RX ready: always 1 (auto-acknowledge). Sticky ISR/ER bits capture events
   // for CPU polling so there's no need to hold rx_valid manually.
   // ===========================================================================
-  assign rx_ready = 1'b1;
 
   // ===========================================================================
   // Configuration outputs: drive from stored register values

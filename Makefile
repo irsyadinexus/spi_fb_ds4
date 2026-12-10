@@ -16,6 +16,10 @@ RTL_ORDERED := $(PKG_FILE) $(RTL_CORE) $(REG_FILE) $(TOP_FILE)
 VLOG_FLAGS  := -g2012 -Wall -Winfloop
 VLOG_FLAGS  += -I $(RTL_DIR) -I $(TB_DIR)
 
+# Upper reg_wdata bits are reserved register-map bits; keep them documented
+# rather than warning on every unused read.
+LINT_FLAGS  := -Wall -Wno-UNUSEDSIGNAL
+
 VLOG        := iverilog
 VVP         := vvp
 WAVE_VIEWER := gtkwave
@@ -26,7 +30,7 @@ YELLOW  := \033[0;33m
 CYAN    := \033[0;36m
 RESET   := \033[0m
 
-.PHONY: all sim veri-sim veri-sim-sv waves veri-waves clean lint help
+.PHONY: all sim veri-sim veri-sim-sv waves veri-waves clean lint synth help
 
 #===============================================================================
 # Build rules
@@ -107,9 +111,18 @@ veri-waves: tb_spi_verilator.vcd
 lint:
 	@if command -v verilator > /dev/null 2>&1; then \
 		echo "$(CYAN)Running Verilator lint...$(RESET)"; \
-		verilator --lint-only -Wall -I$(RTL_DIR) $(RTL_ORDERED) 2>&1; \
+		verilator --lint-only $(LINT_FLAGS) -I$(RTL_DIR) $(RTL_ORDERED) 2>&1; \
 	else \
 		echo "$(YELLOW)Verilator not found.$(RESET)"; \
+	fi
+
+synth:
+	@if command -v yosys > /dev/null 2>&1; then \
+		echo "$(CYAN)Running Yosys synthesis check...$(RESET)"; \
+		yosys -p "read_verilog -sv $(RTL_ORDERED); \
+		  hierarchy -top spi_top; proc; opt; check -assert; stat"; \
+	else \
+		echo "$(YELLOW)Yosys not found.$(RESET)"; \
 	fi
 
 clean:
@@ -127,4 +140,5 @@ help:
 	@echo "  waves         View iverilog waveform (tb_spi.vcd)"
 	@echo "  veri-waves    View Verilator waveform (tb_spi_verilator.vcd)"
 	@echo "  lint          Run lint (Verilator)"
+	@echo "  synth         Run Yosys synthesis check"
 	@echo "  clean         Remove build artifacts"

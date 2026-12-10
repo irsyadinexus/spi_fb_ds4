@@ -20,10 +20,7 @@
 
 `timescale 1ns / 1ps
 
-import spi_pkg::*;
-
 module spi_top #(
-  parameter int CLK_FREQ   = 50_000_000,
   parameter int DATA_WIDTH = 8,
   parameter int NUM_SS     = 1      // Number of chip-select outputs (multi-drop)
 ) (
@@ -87,7 +84,6 @@ module spi_top #(
     .rx_valid       (rf_rx_valid),
     .spi_busy       (rf_spi_busy),
     .spi_done       (rf_spi_done),
-    .rx_ready       (),
     .cfg_wr         (rf_cfg_wr),
     .cfg_mode       (rf_cfg_mode),
     .cfg_cpol       (rf_cfg_cpol),
@@ -185,6 +181,9 @@ module spi_top #(
   logic ss_n_i_slv, sclk_i_slv, mosi_i_slv;
   logic mst_en;
 
+  // Width of the SS-select index; at least one bit even for NUM_SS=1.
+  localparam int SS_IDX_W = (NUM_SS > 1) ? $clog2(NUM_SS) : 1;
+
   assign mst_en = (cfg_mode_act == 1'b0);
 
   // ===========================================================================
@@ -207,7 +206,7 @@ module spi_top #(
   // The internal slave observes the master's own SS/SCLK/MOSI in master mode;
   // in slave mode it observes the external pads.
   assign sclk_i_slv = mst_en ? sclk_mst : sclk_i;
-  assign ss_n_i_slv = mst_en ? ss_n_mst[cfg_ss_sel_act] : ss_n_i[0];
+  assign ss_n_i_slv = mst_en ? ss_n_mst[cfg_ss_sel_act[SS_IDX_W-1:0]] : ss_n_i[0];
   assign mosi_i_slv = mst_en ? mosi_o_mst : mosi_i;
 
   // MISO to master: external pad by default; internal slave when loopback enabled.

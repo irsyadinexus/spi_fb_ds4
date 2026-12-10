@@ -6,6 +6,8 @@
 // slave controllers for a fully synthesizable 4-wire SPI controller.
 //==============================================================================
 
+`timescale 1ns / 1ps
+
 package spi_pkg;
 
   // ---------------------------------------------------------------------------
@@ -51,15 +53,6 @@ package spi_pkg;
   // SPI Protocol Constants
   // ---------------------------------------------------------------------------
 
-  // Default data width
-  parameter int DATA_WIDTH    = 8;
-
-  // Maximum data width supported
-  parameter int MAX_DATA_BITS = 16;
-
-  // Default system clock frequency (50 MHz)
-  parameter int DEFAULT_CLK_FREQ = 50_000_000;
-
   // Number of metastability synchronizer stages
   parameter int SYNC_STAGES = 2;
 
@@ -68,23 +61,23 @@ package spi_pkg;
   // ---------------------------------------------------------------------------
   // These constants define the register map for the host CPU interface.
   // Each register is 32 bits wide. Address is word-aligned (addr = byte_addr / 4).
-  parameter int REG_ADDR_CR    = 0;  // Control:      bit0=start,     bit1=soft_reset
-  parameter int REG_ADDR_SR    = 1;  // Status:       bit0=busy,      bit1=done,
-                                     //               bit2=tx_ready,  bit3=rx_valid,
-                                     //               bit4=rx_busy,   bit5=irq
-  parameter int REG_ADDR_DR    = 2;  // Data:         write=TX,      read=RX
-  parameter int REG_ADDR_CKDIV = 3;  // Clock Divider: lower 16 bits used
-  parameter int REG_ADDR_CFG   = 4;  // Config:       bit0=mode,     bit1=cpol,
-                                     //               bit2=cpha,     bit3=bit_order,
-                                     //               [7:4]=data_bits,
-                                     //               [10:8]=ss_sel, [11]=chain_en,
-                                     //               [12]=loopback_en
-  parameter int REG_ADDR_IER   = 5;  // Interrupt Enable: bit0=done_ie, bit1=rx_valid_ie
-  parameter int REG_ADDR_ISR   = 6;  // Interrupt Status (W1C):  bit0=done_is,
-                                     //               bit1=rx_valid_is
-                                     //               bit2=err_is
-  parameter int REG_ADDR_ER    = 7;  // Error Status (W1C):     bit0=timeout,
-                                     //               bit1=mode_fault,
-                                     //               bit2=rx_overrun
+  parameter logic [4:0] REG_ADDR_CR    = 5'h00;  // Control:      bit0=start,     bit1=soft_reset
+  parameter logic [4:0] REG_ADDR_SR    = 5'h01;  // Status:       bit0=busy,      bit1=done,
+                                                 //               bit2=tx_ready,  bit3=rx_valid,
+                                                 //               bit4=rx_busy,   bit5=irq
+  parameter logic [4:0] REG_ADDR_DR    = 5'h02;  // Data:         write=TX,      read=RX
+  parameter logic [4:0] REG_ADDR_CKDIV = 5'h03;  // Clock Divider: lower 16 bits used
+  parameter logic [4:0] REG_ADDR_CFG   = 5'h04;  // Config:       bit0=mode,     bit1=cpol,
+                                                 //               bit2=cpha,     bit3=bit_order,
+                                                 //               [7:4]=data_bits,
+                                                 //               [10:8]=ss_sel, [11]=chain_en,
+                                                 //               [12]=loopback_en
+  parameter logic [4:0] REG_ADDR_IER   = 5'h05;  // Interrupt Enable: bit0=done_ie, bit1=rx_valid_ie
+  parameter logic [4:0] REG_ADDR_ISR   = 5'h06;  // Interrupt Status (W1C):  bit0=done_is,
+                                                 //               bit1=rx_valid_is
+                                                 //               bit2=err_is
+  parameter logic [4:0] REG_ADDR_ER    = 5'h07;  // Error Status (W1C):     bit0=timeout,
+                                                 //               bit1=mode_fault,
+                                                 //               bit2=rx_overrun
 
 endpackage : spi_pkg

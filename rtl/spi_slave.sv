@@ -8,7 +8,7 @@
 
 `timescale 1ns / 1ps
 
-import spi_pkg::*;
+import spi_pkg::SYNC_STAGES;
 
 module spi_slave #(
   parameter int DATA_WIDTH = 8
@@ -44,7 +44,7 @@ module spi_slave #(
     // Defer assertion until after NBAs settle (two clock edges)
     initial begin
       repeat (2) @(posedge clk);
-      assert (cfg_data_bits < DATA_WIDTH) else
+      assert (int'(cfg_data_bits) < DATA_WIDTH) else
         $error("cfg_data_bits (%0d) must be < DATA_WIDTH (%0d)", cfg_data_bits, DATA_WIDTH);
     end
   `endif
@@ -129,6 +129,7 @@ module spi_slave #(
       ST_DONE: begin
         if (ss_n_q) next = ST_IDLE;
       end
+      default: next = ST_IDLE;
     endcase
   end
 

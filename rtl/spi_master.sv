@@ -10,8 +10,6 @@
 
 `timescale 1ns / 1ps
 
-import spi_pkg::*;
-
 module spi_master #(
   parameter int DATA_WIDTH = 8,
   parameter int NUM_SS    = 1     // Number of chip-select outputs (multi-drop)
@@ -45,7 +43,7 @@ module spi_master #(
     // Defer assertion until after NBAs settle (two clock edges)
     initial begin
       repeat (2) @(posedge clk);
-      assert (cfg_data_bits < DATA_WIDTH) else
+      assert (int'(cfg_data_bits) < DATA_WIDTH) else
         $error("cfg_data_bits (%0d) must be < DATA_WIDTH (%0d)", cfg_data_bits, DATA_WIDTH);
     end
   `endif
@@ -95,6 +93,7 @@ module spi_master #(
             else                           next = ST_SCLK_LOW;
           end
       ST_DONE:     next = ST_IDLE;
+      default:     next = ST_IDLE;
     endcase
   end
 
@@ -103,11 +102,11 @@ module spi_master #(
   // ---------------------------------------------------------------------------
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      sclk        <= cfg_cpol;
+      sclk        <= 1'b0;
       clk_div_cnt <= '0;
       sclk_toggle <= 1'b0;
     end else if (soft_reset) begin
-      sclk        <= cfg_cpol;
+      sclk        <= 1'b0;
       clk_div_cnt <= '0;
       sclk_toggle <= 1'b0;
     end else begin
@@ -127,6 +126,10 @@ module spi_master #(
           end
         end
         ST_DONE: begin
+          sclk        <= cfg_cpol;
+          clk_div_cnt <= '0;
+        end
+        default: begin
           sclk        <= cfg_cpol;
           clk_div_cnt <= '0;
         end

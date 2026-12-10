@@ -45,7 +45,6 @@ module tb_spi();
   // Parameters
   // ===========================================================================
   parameter CLK_PERIOD = 20;
-  parameter CLK_FREQ   = 50_000_000;
   parameter DATA_WIDTH = 8;
   parameter NUM_DUT_SS = 8;    // 3-bit ss_sel field supports 0-7
 
@@ -113,7 +112,6 @@ module tb_spi();
   // DUT: SPI Top with register file interface
   // ===========================================================================
   spi_top #(
-    .CLK_FREQ   (CLK_FREQ),
     .DATA_WIDTH (DATA_WIDTH),
     .NUM_SS     (NUM_DUT_SS)
   ) u_spi_master (
