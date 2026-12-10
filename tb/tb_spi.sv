@@ -51,6 +51,18 @@ module tb_spi();
   // Master-mode CFG: SS0, 8-bit, MSB-first, mode 0, plus internal loopback.
   localparam logic [31:0] CFG_MASTER_LOOPBACK = 32'h0000_1070;
 
+  // Independent master protocol checker. It samples MOSI on the same edges an
+  // external SPI slave would use, so it does not rely on the internal loopback.
+  logic        chk_en;
+  logic        chk_cpol, chk_cpha, chk_bit_order;
+  logic [3:0]  chk_data_bits;
+  logic [7:0]  chk_expected;
+  logic        chk_ss_prev, chk_sclk_prev;
+  logic        chk_leading, chk_trailing, chk_sample;
+  logic [7:0]  chk_rx;
+  logic [4:0]  chk_bit_cnt;
+  int          chk_err_count;
+
   // ===========================================================================
   // Register bus signals
   // ===========================================================================
@@ -306,6 +318,60 @@ module tb_spi();
       return mst_tx_val >> (DATA_WIDTH - n);
     end
   endfunction
+
+  // ===========================================================================
+  // Independent master protocol checker
+  //
+  // Samples MOSI on the external-slave sample edge for the active CPOL/CPHA
+  // configuration. The checker runs only while single_transfer() is active.
+  // ===========================================================================
+  always_comb begin
+    chk_leading  = chk_cpol ? (chk_sclk_prev && ~sclk) : (~chk_sclk_prev && sclk);
+    chk_trailing = chk_cpol ? (~chk_sclk_prev && sclk) : (chk_sclk_prev && ~sclk);
+    chk_sample   = chk_cpha ? chk_trailing : chk_leading;
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    int add;
+    if (!rst_n) begin
+      chk_ss_prev   <= 1'b1;
+      chk_sclk_prev <= 1'b0;
+      chk_rx        <= '0;
+      chk_bit_cnt   <= '0;
+      chk_err_count <= 0;
+    end else begin
+      chk_ss_prev   <= ss_n[0];
+      chk_sclk_prev <= sclk;
+
+      if (chk_en) begin
+        if (chk_ss_prev && !ss_n[0]) begin
+          // SS falling: start a fresh capture.
+          chk_rx      <= '0;
+          chk_bit_cnt <= '0;
+        end else if (!ss_n[0]) begin
+          if ((sclk != chk_sclk_prev) && chk_sample) begin
+            if (chk_bit_order)
+              chk_rx <= {mosi, chk_rx[7:1]};
+            else
+              chk_rx <= {chk_rx[6:0], mosi};
+            chk_bit_cnt <= chk_bit_cnt + 1'b1;
+          end
+        end else if (!chk_ss_prev && ss_n[0]) begin
+          // SS rising: validate sampled MOSI and completed bit count.
+          add = 0;
+          if (chk_bit_cnt != (chk_data_bits + 1'b1)) add = add + 1;
+          if (chk_rx != exp_rx_val(chk_expected, chk_data_bits, chk_bit_order)) add = add + 1;
+          if (sclk != chk_cpol) add = add + 1;
+          if (add != 0) begin
+            chk_err_count <= chk_err_count + add;
+            $display("[%0t] PROTOCOL CHECK FAIL: bits=%0d exp=0x%02x got=0x%02x cpol=%b cpha=%b order=%b",
+                     $time, chk_bit_cnt, exp_rx_val(chk_expected, chk_data_bits, chk_bit_order),
+                     chk_rx, chk_cpol, chk_cpha, chk_bit_order);
+          end
+        end
+      end
+    end
+  end
 
   // ===========================================================================
   // Helpers
@@ -633,6 +699,10 @@ module tb_spi();
     end else begin
       $write("FAIL:TIMEOUT_TO "); err = err + 1;
     end
+    // The watchdog flags but does not abort the long transfer; after it
+    // completes, clear any re-fired timeout and interrupt status.
+    cpu_write(REG_ADDR_ER, 32'h0000_0007);
+    cpu_write(REG_ADDR_ISR, 32'h0000_0007);
     cpu_write(REG_ADDR_CKDIV, 32'h0000_0018);
     wait_clks(3);
     $write("\n");
@@ -793,12 +863,15 @@ module tb_spi();
     logic [7:0] exp;
     logic [3:0] cur_data_bits;
     logic       cur_bit_order;
+    logic       cur_cpol, cur_cpha;
 
     match = 1'b0;
 
     cpu_read(REG_ADDR_CFG, sr_val);
     cur_data_bits = sr_val[7:4];
     cur_bit_order = sr_val[3];
+    cur_cpol      = sr_val[1];
+    cur_cpha      = sr_val[2];
 
     exp = exp_rx_val(mst_tx_val, cur_data_bits, cur_bit_order);
 
@@ -811,6 +884,13 @@ module tb_spi();
     end
 
     if (timeout > 0) begin
+      chk_expected  = mst_tx_val;
+      chk_data_bits = cur_data_bits;
+      chk_bit_order = cur_bit_order;
+      chk_cpol      = cur_cpol;
+      chk_cpha      = cur_cpha;
+      chk_en        = 1'b1;
+
       cpu_write(REG_ADDR_DR, {24'd0, mst_tx_val});
 
       timeout = 200000;
@@ -837,6 +917,9 @@ module tb_spi();
     end else begin
       $display("[%0t] TIMEOUT: tx_ready", $time);
     end
+
+    @(posedge clk);
+    chk_en = 1'b0;
   endtask
 
   // ===========================================================================
@@ -2211,6 +2294,8 @@ module tb_spi();
     // ========================================================================
     // Summary
     // ========================================================================
+    total_err += chk_err_count;
+    $display("\n  Master protocol checker errors: %0d", chk_err_count);
     $display("\n==================================================================");
     if (total_err == 0) begin
       $display("  VERIFICATION PASSED -- 0 errors");
@@ -2259,6 +2344,8 @@ module tb_spi();
     chain_slv2_tx_data = 8'h00; chain_slv2_tx_valid = 1'b0;
     chain_cfg_cpol = 1'b0; chain_cfg_cpha = 1'b0;
     chain_cfg_bit_order = 1'b0; chain_cfg_data_bits = 4'd7;
+    chk_en = 1'b0;
+    chk_err_count = 0;
     wait_clks(10);
     rst_n = 1'b1;
     wait_clks(3);

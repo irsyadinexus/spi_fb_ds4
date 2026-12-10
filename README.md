@@ -12,8 +12,9 @@ host-CPU access.
 - **Bit order** — MSB-first or LSB-first (`SPI_CFG.bit_order`)
 - **Programmable SCLK frequency** — `sclk = clk / (2 × (clk_div + 1))`, master mode only
   (`SPI_CKDIV`)
-- **Variable data width** — 1–16 bits per transfer (`SPI_CFG.data_bits`); widths ≥
-  `DATA_WIDTH` are clamped by the register file because the core's 4-bit bit counter wraps at 16
+- **Variable data width** — 1–16 bits per transfer when `DATA_WIDTH=16` (1–8 bits with the
+  default `DATA_WIDTH=8`). `SPI_CFG.data_bits` stores **N−1**; the register file clamps it to
+  `DATA_WIDTH-1` because the core's 4-bit bit counter wraps at 16.
 - **4-wire interface** — `ss_n`, `sclk`, `mosi`, `miso`; full-duplex simultaneous TX/RX
 - **Multi-drop support** — up to 8 chip-select outputs, selected by `SPI_CFG.ss_sel`
 - **Daisy-chain mode** — `SPI_CFG.chain` makes a slave forward received data (its RX shift
@@ -40,10 +41,10 @@ spi_top
 - **spi_slave** — synchronizes external `ss_n`, `sclk`, `mosi`, drives `miso` only while
   selected (high-Z otherwise), registered MISO output for clean CPHA=1/chain timing. FSM:
   `IDLE → DATA → DONE`.
-- **spi_top** — instantiates both cores and the register file, muxes the tri-state pins
-  (`mosi`/`miso`/`sclk`/`ss_n`) between master and slave, and implements shadow/active config
-  registers. In master mode the internal slave is also selected (via `ss_n[cfg_ss_sel]`), which
-  provides an on-chip loopback path for verification.
+- **spi_top** — instantiates both cores and the register file, exposes split pad-facing ports
+  (`*_i`, `*_o`, `*_oe`) for ASIC I/O, and implements shadow/active config registers. In master
+  mode the internal slave is also selected (via `ss_n[cfg_ss_sel]`); setting `SPI_CFG[12]`
+  (`loopback_en`) routes its MISO directly to the master for on-chip self-test.
 
 ### SPI Modes Reference
 
@@ -65,7 +66,7 @@ Word-aligned 32-bit registers, accessed over a synchronous single-cycle bus
 | 0x01 | `SPI_SR` | R      | (status)   | Status: bit0 = busy, bit1 = done, bit2 = tx_ready, bit3 = rx_valid, bit4 = rx_busy, bit5 = irq |
 | 0x02 | `SPI_DR` | R/W    | 0x00000000 | Data: write = TX, read = RX (`[DATA_WIDTH-1:0]`) |
 | 0x03 | `SPI_CKDIV` | R/W | 0x00000018 | Clock divider `[15:0]` (24 → ~1 MHz @ 50 MHz) |
-| 0x04 | `SPI_CFG` | R/W    | 0x00000070 | Config: bit0 = mode (0=master,1=slave), bit1 = cpol, bit2 = cpha, bit3 = bit_order, [7:4] = data_bits, [10:8] = ss_sel, bit11 = chain_en |
+| 0x04 | `SPI_CFG` | R/W    | 0x00000070 | Config: bit0 = mode (0=master,1=slave), bit1 = cpol, bit2 = cpha, bit3 = bit_order, [7:4] = data_bits (N−1), [10:8] = ss_sel, bit11 = chain_en, bit12 = loopback_en |
 | 0x05 | `SPI_IER` | R/W    | 0x00000000 | Interrupt enable: bit0 = done, bit1 = rx_valid, bit2 = error |
 | 0x06 | `SPI_ISR` | W1C    | 0x00000000 | Interrupt status: bit0 = done, bit1 = rx_valid, bit2 = error (write 1 to clear; bit2 is the OR of all `SPI_ER` bits) |
 | 0x07 | `SPI_ER`  | W1C    | 0x00000000 | Error status: bit0 = timeout, bit1 = mode_fault, bit2 = rx_overrun |
@@ -153,9 +154,11 @@ masters and `force`/`release`, some sections are gated per simulator:
 |-------------------------------------------|----------|-----------|
 | Register file smoke / integrity           | ✔        | ✔         |
 | IRQ generation + clearing                 | ✔        | ✔         |
-| Error handling (mode fault, soft reset; timeout gated by `ERROR_TIMEOUT_TEST`) | ✔ | ✔ |
+| Error handling (mode fault, soft reset; timeout via `make sim-timeout`) | ✔ | ✔ |
 | Multi-drop `ss_sel` + daisy-chain config fields | ✔   | ✔         |
 | DUT internal slave mode (all 8 mode × bit-order combos × 1/2/4/8-bit widths, all-0s/all-1s/random patterns) | ✔ | ✔ |
+| 16-bit focused regression (`tb/tb_spi16.sv`, widths 1/2/4/8/16, all modes/orders) | ✔ | — |
+| Master protocol checker (samples MOSI on external-slave edges) | ✔ | — |
 | Slave-mode DONE/ISR/IRQ path              | ✔        | ✔         |
 | 8-bit master sweep @ 1 MHz and @ 100 kHz (4 modes × 2 orders) | ✔ | — |
 | Variable-width master sweep (1/2/4-bit @ 1 MHz; mode0 @ 100 kHz) | ✔ | — |
@@ -262,12 +265,12 @@ graph TD
    - If software modifies `SPI_CFG` while the SPI core is busy (`rf_spi_busy == 1`), the active parameters remain untouched, ensuring ongoing frame integrity.
    - Concurrently, the controller flags an error via `er_mode_fault_q` in `SPI_ER` (and triggers an interrupt if `ier_err_q` is enabled).
 
-2. **Unified Core with Built-in Self-Test Loopback**:
+2. **Unified Core with Optional Self-Test Loopback**:
    - In master mode, `spi_top` routes the internal chip select (`ss_n_mst[cfg_ss_sel_act]`) and serial clock to the internal `spi_slave` instance.
-   - This provides immediate on-chip hardware loopback capabilities for self-verification, board bring-up, and diagnostic self-tests without requiring external loopback wiring or test fixtures.
+   - Setting `SPI_CFG[12]` (`loopback_en`) routes the internal slave's MISO directly to the master. This provides on-chip self-test without external loopback wiring; when clear, the master reads the external MISO pad.
 
 3. **Production-Grade Error Trapping & Safety**:
-   - **Timeout Watchdog**: A 16-bit counter increments during active bus transfers (`spi_busy`). Overflow (65,536 clock cycles $\approx$ 1.31 ms at 50 MHz) raises `timeout`, preventing software hangs caused by stalled slave devices.
+   - **Timeout Watchdog**: A 16-bit counter increments during active bus transfers (`spi_busy`). Overflow (65,536 clock cycles $\approx$ 1.31 ms at 50 MHz) raises `timeout`. It flags but does not abort the transfer; software should reset or recover explicitly.
    - **Mode Fault Protection**: Traps conflicting configuration writes during transmission.
    - **RX Overrun**: Detects data corruption when a new frame is received before the host CPU reads previous contents from `SPI_DR`.
    - **W1C & Aggregated Interrupt**: Conforms to standard peripheral interrupt semantics with single-cycle Write-1-to-Clear.
@@ -286,6 +289,7 @@ graph TD
 | Test Domain | Simulators | Configurations & Transfers | Error Count | Coverage |
 |:---|:---:|:---|:---:|:---:|
 | **Register & Error Suite** | Icarus / Verilator | Smoke, W1C integrity, Mode Fault, Soft Reset, IRQ masking | **0** | 100% |
-| **DUT Internal Slave Mode** | Icarus / Verilator | 960 transfers (4 modes × 2 bit orders × 5 widths × 3 patterns × 8 iter) | **0** | 100% |
-| **Master Sweep (1 MHz & 100 kHz)** | Icarus Verilog | 64 configs (4 modes × 2 bit orders × 2 freqs × 4 widths × 24 bytes) | **0** | 100% |
-| **Daisy Chain Pin Cascade** | Icarus Verilog | Serial dual-slave chain across all modes & widths | **0** | 100% |
+| **DUT Internal Slave Mode** | Icarus / Verilator | 768 transfers (4 modes × 2 bit orders × 4 widths × 3 patterns × 8 iter) | **0** | 100% |
+| **Master Sweep (1 MHz & 100 kHz)** | Icarus Verilog | 46 configs × 24 bytes = 1,104 transfers | **0** | 100% |
+| **16-bit Focused Regression** | Icarus Verilog | 240 transfers (4 modes × 2 orders × 5 widths × 6) | **0** | 100% |
+| **Daisy Chain Pin Cascade** | Icarus Verilog | Serial dual-slave chain across all modes & 1/2/4/8-bit widths | **0** | 100% |

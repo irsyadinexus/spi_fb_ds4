@@ -30,7 +30,7 @@ YELLOW  := \033[0;33m
 CYAN    := \033[0;36m
 RESET   := \033[0m
 
-.PHONY: all sim veri-sim veri-sim-sv waves veri-waves clean lint synth help
+.PHONY: all sim sim16 sim-timeout veri-sim veri-sim-sv waves veri-waves clean lint synth check help
 
 #===============================================================================
 # Build rules
@@ -44,6 +44,16 @@ $(BUILD_DIR)/tb_spi.vvp: $(BUILD_DIR) $(RTL_ORDERED) $(TB_DIR)/tb_spi.sv
 	$(VLOG) $(VLOG_FLAGS) -o $@ $(RTL_ORDERED) $(TB_DIR)/tb_spi.sv
 	@echo "$(GREEN)Compilation successful: $@$(RESET)"
 
+$(BUILD_DIR)/tb_spi16.vvp: $(BUILD_DIR) $(RTL_ORDERED) $(TB_DIR)/tb_spi16.sv
+	@echo "$(CYAN)Compiling tb_spi16...$(RESET)"
+	$(VLOG) $(VLOG_FLAGS) -o $@ $(RTL_ORDERED) $(TB_DIR)/tb_spi16.sv
+	@echo "$(GREEN)Compilation successful: $@$(RESET)"
+
+$(BUILD_DIR)/tb_spi_timeout.vvp: $(BUILD_DIR) $(RTL_ORDERED) $(TB_DIR)/tb_spi.sv
+	@echo "$(CYAN)Compiling tb_spi with timeout test enabled...$(RESET)"
+	$(VLOG) $(VLOG_FLAGS) -DERROR_TIMEOUT_TEST -o $@ $(RTL_ORDERED) $(TB_DIR)/tb_spi.sv
+	@echo "$(GREEN)Compilation successful: $@$(RESET)"
+
 #===============================================================================
 # 1. Icarus Verilog simulation (full suite)
 #===============================================================================
@@ -52,6 +62,16 @@ sim: $(BUILD_DIR)/tb_spi.vvp
 	@echo "$(CYAN)Running iverilog SPI simulation...$(RESET)"
 	$(VVP) $<
 	@echo "$(GREEN)Simulation complete.$(RESET)"
+
+sim16: $(BUILD_DIR)/tb_spi16.vvp
+	@echo "$(CYAN)Running 16-bit SPI regression...$(RESET)"
+	$(VVP) $<
+	@echo "$(GREEN)16-bit simulation complete.$(RESET)"
+
+sim-timeout: $(BUILD_DIR)/tb_spi_timeout.vvp
+	@echo "$(CYAN)Running SPI simulation with timeout test...$(RESET)"
+	$(VVP) $<
+	@echo "$(GREEN)Timeout-enabled simulation complete.$(RESET)"
 
 #===============================================================================
 # 2. Verilator simulation — SystemVerilog testbench (binary mode)
@@ -125,6 +145,9 @@ synth:
 		echo "$(YELLOW)Yosys not found.$(RESET)"; \
 	fi
 
+check: sim sim16 veri-sim-sv lint
+	@echo "$(GREEN)All checks passed.$(RESET)"
+
 clean:
 	@echo "$(CYAN)Cleaning...$(RESET)"
 	rm -rf $(BUILD_DIR) obj_dir obj_dir_min obj_dir_sv
@@ -135,6 +158,9 @@ clean:
 help:
 	@echo "SPI Controller - Makefile targets:"
 	@echo "  sim           iverilog simulation (full suite)"
+	@echo "  sim16         16-bit focused regression (DATA_WIDTH=16)"
+	@echo "  sim-timeout   iverilog simulation with ERROR_TIMEOUT_TEST"
+	@echo "  check         Run sim, sim16, veri-sim-sv, and lint"
 	@echo "  veri-sim      Verilator simulation (alias for veri-sim-sv)"
 	@echo "  veri-sim-sv   Verilator SV binary-mode simulation (common subset)"
 	@echo "  waves         View iverilog waveform (tb_spi.vcd)"

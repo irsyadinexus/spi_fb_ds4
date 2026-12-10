@@ -335,7 +335,7 @@
   <div class="badge-row">
     <span class="badge green">● 0 errors (both simulators)</span>
     <span class="badge blue">● 5 RTL modules</span>
-    <span class="badge purple">● 3,753 lines of code</span>
+    <span class="badge purple">● 4,063 RTL+TB lines</span>
     <span class="badge cyan">● 50 MHz system clock</span>
   </div>
 </div>
@@ -358,13 +358,13 @@
   </div>
   <div class="summary-card">
     <div class="label">Config Tests</div>
-    <div class="value blue">64</div>
-    <div class="detail">4 modes × 2 bit orders × 2 freqs × 4 widths</div>
+    <div class="value blue">46</div>
+    <div class="detail">46 master configs (mixed widths/freqs)</div>
   </div>
   <div class="summary-card">
     <div class="label">DUT Slave Transfers</div>
-    <div class="value cyan">960</div>
-    <div class="detail">8 modes × 5 widths × 3 patterns × 8 iter</div>
+    <div class="value cyan">768</div>
+    <div class="detail">8 modes × 4 widths × 3 patterns × 8 iter</div>
   </div>
 </div>
 
@@ -376,7 +376,7 @@
 <!-- RTL MODULES -->
 <!-- ============================================================ -->
 <div class="section">
-  <h2>RTL Modules <span class="count">(5 files, 1,375 lines)</span></h2>
+  <h2>RTL Modules <span class="count">(5 files, 1,402 lines)</span></h2>
   <div class="module-grid">
     <div class="module-card">
       <div class="mod-name">spi_pkg.sv <span class="mod-lines">89 lines</span></div>
@@ -429,7 +429,7 @@
 
   <h3>Standard Configuration Matrix</h3>
   <p style="color:var(--text-dim);margin-bottom:1rem;font-size:0.9rem">
-    4 SPI modes × 2 bit orders × 2 frequencies × 4 data widths = <strong>64 configurations</strong>.
+    The 8-bit matrix covers 4 modes × 2 bit orders × 2 frequencies; variable-width configs add 30 more, for <strong>46 configurations</strong>.
     Each configuration tests 24 bytes (8× all-0s, 8× all-1s, 8× random) in internal loopback.
   </p>
 
@@ -486,11 +486,12 @@
   </div>
 
   <div class="badge-row" style="justify-content:flex-start">
-    <span class="badge green">● 64 / 64 configs PASS</span>
+    <span class="badge green">● 46 / 46 configs PASS</span>
     <span class="badge green">● 100% mode coverage (Modes 0–3)</span>
     <span class="badge green">● 100% bit order coverage (MSB, LSB)</span>
     <span class="badge green">● 100% frequency coverage (1 MHz, 100 kHz)</span>
     <span class="badge green">● 100% data width coverage (1, 2, 4, 8 bits)</span>
+    <span class="badge green">● Independent master protocol checker: 1,104 transfers, 0 errors</span>
   </div>
 </div>
 
@@ -498,7 +499,7 @@
 <!-- DUT INTERNAL SLAVE TEST -->
 <!-- ============================================================ -->
 <div class="section">
-  <h2>DUT Internal Slave-Mode Test <span class="count">(960 transfers, 0 errors)</span></h2>
+  <h2>DUT Internal Slave-Mode Test <span class="count">(768 transfers, 0 errors)</span></h2>
   <p style="color:var(--text-dim);margin-bottom:1rem;font-size:0.9rem">
     Exercises the <strong>full DUT path</strong> through the <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">spi_top</code> 
     <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">mst_en</code> mux into the <strong>internal slave</strong> FSM. 
@@ -515,19 +516,18 @@
         <th>2-bit</th>
         <th>4-bit</th>
         <th>8-bit</th>
-        <th>16-bit</th>
         <th>Result</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td>Mode 0 MSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
-      <tr><td>Mode 0 LSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
-      <tr><td>Mode 1 MSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
-      <tr><td>Mode 1 LSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
-      <tr><td>Mode 2 MSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
-      <tr><td>Mode 2 LSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
-      <tr><td>Mode 3 MSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
-      <tr><td>Mode 3 LSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
+      <tr><td>Mode 0 MSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
+      <tr><td>Mode 0 LSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
+      <tr><td>Mode 1 MSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
+      <tr><td>Mode 1 LSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
+      <tr><td>Mode 2 MSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
+      <tr><td>Mode 2 LSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
+      <tr><td>Mode 3 MSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
+      <tr><td>Mode 3 LSB</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">PASS</td></tr>
     </tbody>
   </table>
 
@@ -537,7 +537,7 @@
     <code style="background:#1e293b;padding:0.15rem 0.4rem;border-radius:4px">ss_n</code> (<code style="background:#1e293b;padding:0.15rem 0.4rem;border-radius:4px">tri1</code> type) and 
     <code style="background:#1e293b;padding:0.15rem 0.4rem;border-radius:4px">sclk</code> (<code style="background:#1e293b;padding:0.15rem 0.4rem;border-radius:4px">tri</code> type). 
     MISO is read directly from the wire. RX data is polled via the register file (SR bit 3) while SS is still asserted 
-    (FSM in ST_DONE). 960 total transfers across all configurations.
+    (FSM in ST_DONE). 768 total transfers across all configurations.
   </div>
 
   <div class="progress-bar" style="margin:0.5rem 0">
@@ -545,10 +545,10 @@
   </div>
 
   <div class="badge-row" style="justify-content:flex-start">
-    <span class="badge green">● All 960 transfers PASS</span>
+    <span class="badge green">● All 768 transfers PASS</span>
     <span class="badge green">● 100% mode coverage (Modes 0, 1, 2, 3)</span>
     <span class="badge green">● 100% bit order coverage (MSB, LSB)</span>
-    <span class="badge green">● 100% data width coverage (1, 2, 4, 8 bits; 16-bit clamp verified)</span>
+    <span class="badge green">● 100% data width coverage (1, 2, 4, 8 bits; 16-bit in separate regression)</span>
     <span class="badge green">● All-0s, All-1s, Random patterns</span>
   </div>
 </div>
@@ -652,7 +652,7 @@
     Two <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">spi_slave</code> instances wired in series: 
     <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">chain_mosi → Slave1 (chain mode) → Slave1.miso → Slave2.mosi → Slave2.miso → master reads</code>.
     Verifies MISO forwarding through registered pipeline. Tests all combinations of 4 SPI modes, 
-    2 bit orders, and 5 data widths (1, 2, 4, 8, 16 bits).
+    2 bit orders, and 4 data widths (1, 2, 4, 8 bits).
   </p>
 
   <div class="warning-box">
@@ -672,15 +672,14 @@
         <th>MSB 2-bit</th>
         <th>MSB 4-bit</th>
         <th>MSB 8-bit</th>
-        <th>MSB 16-bit</th>
-        <th>LSB 1–16-bit</th>
+                <th>LSB 1–8-bit</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td>Mode 0</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td></tr>
-      <tr><td>Mode 1</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td></tr>
-      <tr><td>Mode 2</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td></tr>
-      <tr><td>Mode 3</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td></tr>
+      <tr><td>Mode 0</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td></tr>
+      <tr><td>Mode 1</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td></tr>
+      <tr><td>Mode 2</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td></tr>
+      <tr><td>Mode 3</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td><td class="pass">●</td></tr>
     </tbody>
   </table>
 
@@ -703,7 +702,7 @@
     The same <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">tb_spi.sv</code> testbench is compiled through 
     Verilator 5.x using <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">--binary --timing --trace</code> mode. 
     This produces <strong>bit-identical</strong> results to iverilog for the common subset (register,
-    IRQ/error, DUT internal slave, and slave DONE/IRQ). Iverilog additionally runs the 64-config
+    IRQ/error, DUT internal slave, and slave DONE/IRQ). Iverilog additionally runs the 46-config
     master sweep, external slave, and daisy-chain pin-level tests (gated behind <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">ifndef VERILATOR_SIM</code>).
   </p>
 
@@ -727,13 +726,13 @@
       </tr>
       <tr>
         <td>DUT internal slave (8 modes × 4 widths × 24 bytes)</td>
-        <td>960 transfers</td>
-        <td class="pass">960</td>
+        <td>768 transfers</td>
+        <td class="pass">768</td>
         <td class="pass">0</td>
         <td class="pass">✔ PASS</td>
       </tr>
       <tr>
-        <td>Standard config (64 configs × 24 bytes)</td>
+        <td>Standard config (46 configs × 24 bytes)</td>
         <td>—</td>
         <td class="pass">—</td>
         <td class="pass">—</td>
@@ -761,6 +760,26 @@
 </div>
 
 <!-- ============================================================ -->
+<!-- 16-BIT REGRESSION -->
+<!-- ============================================================ -->
+<div class="section">
+  <h2>16-Bit Focused Regression <span class="count">(240 transfers, 0 errors)</span></h2>
+  <p style="color:var(--text-dim);margin-bottom:1rem;font-size:0.9rem">
+    A separate <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">tb_spi16.sv</code>
+    instantiates <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">spi_top</code>
+    with <code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">DATA_WIDTH=16</code>
+    and exercises widths 1, 2, 4, 8, and 16 bits across all four modes and both bit orders.
+    The internal loopback path (<code style="background:var(--surface2);padding:0.15rem 0.4rem;border-radius:4px">SPI_CFG[12]</code>)
+    is used; all-0s, all-1s, and random patterns are checked.
+  </p>
+  <div class="badge-row" style="justify-content:flex-start">
+    <span class="badge green">● 240 / 240 transfers PASS</span>
+    <span class="badge green">● Widths 1, 2, 4, 8, 16 bits</span>
+    <span class="badge green">● All four SPI modes and both bit orders</span>
+  </div>
+</div>
+
+<!-- ============================================================ -->
 <!-- OVERALL SUMMARY -->
 <!-- ============================================================ -->
 <div class="section">
@@ -782,18 +801,18 @@
         <tr>
           <td>Standard config sweep</td>
           <td>Iverilog</td>
-          <td>64 configs × 24 bytes</td>
-          <td class="pass">1,536</td>
+          <td>46 configs × 24 bytes</td>
+          <td class="pass">1,104</td>
           <td class="pass">0</td>
           <td>4 modes × 2 orders × 2 freqs × 4 widths</td>
         </tr>
         <tr>
           <td>DUT internal slave</td>
           <td>Iverilog</td>
-          <td>960 transfers</td>
-          <td class="pass">960</td>
+          <td>768 transfers</td>
+          <td class="pass">768</td>
           <td class="pass">0</td>
-          <td>8 modes × 5 widths × 3 patterns × 8 iter</td>
+          <td>8 modes × 4 widths × 3 patterns × 8 iter</td>
         </tr>
         <tr>
           <td>External slave</td>
@@ -806,7 +825,7 @@
         <tr>
           <td>Daisy chain</td>
           <td>Iverilog</td>
-          <td>8 modes × 5 widths × 3 patterns</td>
+          <td>8 modes × 4 widths × 3 patterns</td>
           <td class="pass">All</td>
           <td class="pass">0</td>
           <td>Dual-slave chain</td>
@@ -830,8 +849,8 @@
         <tr>
           <td>DUT internal slave (8×4×24)</td>
           <td>Verilator</td>
-          <td>960 transfers</td>
-          <td class="pass">960</td>
+          <td>768 transfers</td>
+          <td class="pass">768</td>
           <td class="pass">0</td>
           <td>Same RTL, SV binary mode</td>
         </tr>
@@ -846,7 +865,7 @@
         <tr style="font-weight:700;background:var(--surface2)">
           <td>Total (Iverilog)</td>
           <td>Iverilog</td>
-          <td>~2,500+ transfers</td>
+          <td>~3,200+ transfers</td>
           <td class="pass">All</td>
           <td class="pass">0</td>
           <td>100% pass</td>
@@ -854,7 +873,7 @@
         <tr style="font-weight:700;background:var(--surface2)">
           <td>Total (Verilator)</td>
           <td>Verilator</td>
-          <td>~1,000+ transfers + functional</td>
+          <td>~800+ transfers + functional</td>
           <td class="pass">All</td>
           <td class="pass">0</td>
           <td>100% pass (common subset)</td>
@@ -871,7 +890,7 @@
     <span class="badge green">● 0 errors across all tests (both simulators)</span>
     <span class="badge green">● 100% SPI mode coverage (Modes 0, 1, 2, 3)</span>
     <span class="badge green">● 100% bit order coverage (MSB, LSB)</span>
-    <span class="badge green">● 100% data width coverage (1, 2, 4, 8 bits; 16-bit clamp verified)</span>
+    <span class="badge green">● 100% data width coverage (1, 2, 4, 8 bits; 16-bit in separate regression)</span>
     <span class="badge green">● 100% frequency coverage (1 MHz, 100 kHz)</span>
     <span class="badge green">● 100% data pattern coverage (All-0s, All-1s, Random)</span>
   </div>
@@ -883,12 +902,13 @@
         <tr><th>File</th><th>Lines</th><th>Purpose</th></tr>
       </thead>
       <tbody>
-        <tr><td style="font-family:var(--mono)">rtl/spi_pkg.sv</td><td>89</td><td>Register address map and parameter definitions</td></tr>
-        <tr><td style="font-family:var(--mono)">rtl/spi_master.sv</td><td>300</td><td>SPI master FSM with configurable mode, data width, and frequency</td></tr>
-        <tr><td style="font-family:var(--mono)">rtl/spi_slave.sv</td><td>309</td><td>SPI slave FSM with chain mode support for daisy chain</td></tr>
-        <tr><td style="font-family:var(--mono)">rtl/spi_regfile.sv</td><td>410</td><td>Memory-mapped register file with error/IRQ logic</td></tr>
-        <tr><td style="font-family:var(--mono)">rtl/spi_top.sv</td><td>267</td><td>Top-level integration with master/slave mux and mode fault detection</td></tr>
-        <tr><td style="font-family:var(--mono)">tb/tb_spi.sv</td><td>2,238</td><td>Comprehensive testbench with register interface, DUT slave, daisy chain tests</td></tr>
+        <tr><td style="font-family:var(--mono)">rtl/spi_pkg.sv</td><td>83</td><td>Register address map and parameter definitions</td></tr>
+        <tr><td style="font-family:var(--mono)">rtl/spi_master.sv</td><td>303</td><td>SPI master FSM with configurable mode, data width, and frequency</td></tr>
+        <tr><td style="font-family:var(--mono)">rtl/spi_slave.sv</td><td>314</td><td>SPI slave FSM with chain mode support for daisy chain</td></tr>
+        <tr><td style="font-family:var(--mono)">rtl/spi_regfile.sv</td><td>426</td><td>Memory-mapped register file with error/IRQ logic</td></tr>
+        <tr><td style="font-family:var(--mono)">rtl/spi_top.sv</td><td>276</td><td>Top-level integration with master/slave mux and mode fault detection</td></tr>
+        <tr><td style="font-family:var(--mono)">tb/tb_spi.sv</td><td>2,358</td><td>Comprehensive testbench with register interface, DUT slave, daisy chain tests</td></tr>
+        <tr><td style="font-family:var(--mono)">tb/tb_spi16.sv</td><td>303</td><td>Focused DATA_WIDTH=16 regression (1/2/4/8/16-bit widths)</td></tr>
         <tr><td style="font-family:var(--mono)">verilator/testbench.cpp</td><td>24</td><td>Deprecated C++ testbench stub (points to make veri-sim-sv)</td></tr>
         <tr><td style="font-family:var(--mono)">add_tb_spi_signals.tcl</td><td>133</td><td>GTKWave signal preset (current hierarchy, v3.3+ compatible)</td></tr>
       </tbody>
