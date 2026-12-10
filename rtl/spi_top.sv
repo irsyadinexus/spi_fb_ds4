@@ -71,6 +71,7 @@ module spi_top #(
   logic [3:0]  rf_cfg_data_bits;
   logic [2:0]  rf_cfg_ss_sel;
   logic        rf_cfg_chain;
+  logic        rf_cfg_loopback;
   logic        rf_soft_reset;
 
   // ===========================================================================
@@ -96,6 +97,7 @@ module spi_top #(
     .cfg_data_bits  (rf_cfg_data_bits),
     .cfg_ss_sel     (rf_cfg_ss_sel),
     .cfg_chain      (rf_cfg_chain),
+    .cfg_loopback   (rf_cfg_loopback),
     .soft_reset     (rf_soft_reset)
   );
 
@@ -107,6 +109,7 @@ module spi_top #(
   logic [3:0]  cfg_data_bits_shd;
   logic [2:0]  cfg_ss_sel_shd;
   logic        cfg_chain_shd;
+  logic        cfg_loopback_shd;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -118,6 +121,7 @@ module spi_top #(
       cfg_data_bits_shd <= 4'd7;  // 8-bit transfers
       cfg_ss_sel_shd    <= 3'd0;  // SS0
       cfg_chain_shd     <= 1'b0;  // normal mode
+      cfg_loopback_shd  <= 1'b0;  // external MISO
     end else if (rf_cfg_wr) begin
       cfg_mode_shd      <= rf_cfg_mode;
       cfg_cpol_shd      <= rf_cfg_cpol;
@@ -127,6 +131,7 @@ module spi_top #(
       cfg_data_bits_shd <= rf_cfg_data_bits;
       cfg_ss_sel_shd    <= rf_cfg_ss_sel;
       cfg_chain_shd     <= rf_cfg_chain;
+      cfg_loopback_shd  <= rf_cfg_loopback;
     end
   end
 
@@ -138,6 +143,7 @@ module spi_top #(
   logic [3:0]  cfg_data_bits_act;
   logic [2:0]  cfg_ss_sel_act;
   logic        cfg_chain_act;
+  logic        cfg_loopback_act;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -149,6 +155,7 @@ module spi_top #(
       cfg_data_bits_act <= 4'd7;
       cfg_ss_sel_act    <= 3'd0;
       cfg_chain_act     <= 1'b0;
+      cfg_loopback_act  <= 1'b0;
     end else if (!rf_spi_busy) begin
       cfg_mode_act      <= cfg_mode_shd;
       cfg_cpol_act      <= cfg_cpol_shd;
@@ -158,6 +165,7 @@ module spi_top #(
       cfg_data_bits_act <= cfg_data_bits_shd;
       cfg_ss_sel_act    <= cfg_ss_sel_shd;
       cfg_chain_act     <= cfg_chain_shd;
+      cfg_loopback_act  <= cfg_loopback_shd;
     end
   end
 
@@ -202,9 +210,9 @@ module spi_top #(
   assign ss_n_i_slv = mst_en ? ss_n_mst[cfg_ss_sel_act] : ss_n_i[0];
   assign mosi_i_slv = mst_en ? mosi_o_mst : mosi_i;
 
-  // MISO to master: external pad by default (internal loopback added in Phase 3)
+  // MISO to master: external pad by default; internal slave when loopback enabled.
   wire miso_to_mst;
-  assign miso_to_mst = miso_i;
+  assign miso_to_mst = (mst_en && cfg_loopback_act) ? miso_o_slv : miso_i;
 
   // ===========================================================================
   // SPI Master

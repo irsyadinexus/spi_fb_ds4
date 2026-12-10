@@ -49,6 +49,9 @@ module tb_spi();
   parameter DATA_WIDTH = 8;
   parameter NUM_DUT_SS = 8;    // 3-bit ss_sel field supports 0-7
 
+  // Master-mode CFG: SS0, 8-bit, MSB-first, mode 0, plus internal loopback.
+  localparam logic [31:0] CFG_MASTER_LOOPBACK = 32'h0000_1070;
+
   // ===========================================================================
   // Register bus signals
   // ===========================================================================
@@ -105,24 +108,6 @@ module tb_spi();
   logic        slave_test_active;
   logic        slave_drv_mosi;
   assign mosi = slave_test_active ? slave_drv_mosi : 1'bz;
-
-  // ===========================================================================
-  // Track current mode for external loopback
-  // ===========================================================================
-  logic tb_mst_mode;
-  always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n)
-      tb_mst_mode <= 1'b1;  // default: master
-    else if (reg_cs && reg_we && reg_addr == REG_ADDR_CFG)
-      tb_mst_mode <= (reg_wdata[0] == 1'b0);  // mode=0 -> master
-  end
-
-  // External MOSI->MISO loopback: in master mode, connect the physical MOSI
-  // output back to the MISO input through the external pin. This allows the
-  // master to receive its own TX data as RX data, simulating an external
-  // SPI slave that echoes back (full-duplex loopback).
-  // In slave mode, the DUT drives MISO so we tri-state.
-  assign miso = tb_mst_mode ? mosi : 1'bz;
 
   // ===========================================================================
   // DUT: SPI Top with register file interface
@@ -382,6 +367,19 @@ module tb_spi();
       $display("  FAIL: CFG default = 0x%08x (expected 0x00000070)", rd);
       err = err + 1;
     end
+    if (rd[12] != 1'b0) begin
+      $display("  FAIL: CFG loopback default = %b (expected 0)", rd[12]);
+      err = err + 1;
+    end
+
+    // Verify loopback bit write/read and restore it off
+    cpu_write(REG_ADDR_CFG, 32'h0000_1070);
+    cpu_read(REG_ADDR_CFG, rd);
+    if (rd[12] != 1'b1) begin
+      $display("  FAIL: CFG loopback write/read = %b (expected 1)", rd[12]);
+      err = err + 1;
+    end
+    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
 
     // Verify default: CKDIV = 24 (1 MHz)
     cpu_read(REG_ADDR_CKDIV, rd);
@@ -409,7 +407,7 @@ module tb_spi();
     if (rd[7:0] != 8'h71) begin
       $display("  FAIL: CFG write/read = 0x%08x (expected 0x00000071)", rd);
       err = err + 1;
-    end      cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    end      cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
 
     // Verify synthesizable range clamp: writing out-of-range cfg_data_bits
     // should saturate to CFG_DATA_BITS_MAX = DATA_WIDTH-1 = 7.
@@ -419,7 +417,7 @@ module tb_spi();
       $display("  FAIL: CFG clamp = 0x%08x (expected data_bits=7 for 0xFF write)", rd);
       err = err + 1;
     end
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
 
     // Verify ss_sel field write/read with a valid non-zero value.
     // With NUM_SS=8, all 3-bit values (0-7) are valid so no clamping occurs.
@@ -429,7 +427,7 @@ module tb_spi();
       $display("  FAIL: CFG ss_sel write/read = %0d (expected 3)", rd[10:8]);
       err = err + 1;
     end
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
 
     // Verify write/read: IER
     cpu_write(REG_ADDR_IER, 32'h0000_0003);
@@ -484,7 +482,7 @@ module tb_spi();
       err = err + 1;
     end
 
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
     cpu_write(REG_ADDR_CKDIV, 32'h0000_0018);
     wait_clks(5);
 
@@ -570,7 +568,7 @@ module tb_spi();
     // Mode fault test
     $write("    Mode fault test: ");
 
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
     cpu_write(REG_ADDR_CKDIV, 32'h0000_0018);
     wait_clks(5);
 
@@ -582,7 +580,7 @@ module tb_spi();
 
     cpu_write(REG_ADDR_DR, 32'h0000_005A);
     wait_clks(2);
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
 
     cpu_read(REG_ADDR_ER, sr_val);
     if (sr_val[1] != 1'b1) begin
@@ -608,7 +606,7 @@ module tb_spi();
     // Timeout test
     `ifdef ERROR_TIMEOUT_TEST
     $write("    Timeout test: ");
-    cpu_write(REG_ADDR_CFG, {20'd0, 1'b0, 3'd0, 4'd0, 1'b0, 1'b0, 1'b0, 1'b0});
+    cpu_write(REG_ADDR_CFG, {19'd0, 1'b1, 1'b0, 3'd0, 4'd0, 1'b0, 1'b0, 1'b0, 1'b0});
     cpu_write(REG_ADDR_CKDIV, 32'h0000_FFFF);
     wait_clks(5);
     timeout = 100;
@@ -662,7 +660,7 @@ module tb_spi();
     end
     cpu_write(REG_ADDR_DR, 32'h0000_00A5);
     wait_clks(2);
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
 
     @(posedge clk);
     if (irq != 1'b1) begin
@@ -710,7 +708,7 @@ module tb_spi();
     // Soft reset test
     $write("    Soft reset test: ");
 
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
     cpu_write(REG_ADDR_CKDIV, 32'h0000_00FF);
     wait_clks(5);
 
@@ -1172,7 +1170,7 @@ module tb_spi();
     end else begin
       $write("ss_sel=5 ");
     end
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
     cpu_read(REG_ADDR_CFG, rd);
     if (rd[10:8] != 3'd0) begin
       $display("FAIL: ss_sel=0 got %0d", rd[10:8]);
@@ -1191,7 +1189,7 @@ module tb_spi();
     end else begin
       $write("chain=1 ");
     end
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
     cpu_read(REG_ADDR_CFG, rd);
     if (rd[11] != 1'b0) begin
       $display("FAIL: chain_en=0 got %b", rd[11]);
@@ -1202,7 +1200,7 @@ module tb_spi();
     $write("\n");
 
     $write("    Regression transfer: ");
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
     wait_clks(5);
     cpu_read(REG_ADDR_SR, rd);
     timeout = 100;
@@ -1245,7 +1243,7 @@ module tb_spi();
 
     $display("  [%s] Testing...", name);
 
-    cpu_write(REG_ADDR_CFG, {20'd0, 1'b0, 3'd0, data_bits, bit_order, cpha, cpol, 1'b0});
+    cpu_write(REG_ADDR_CFG, {19'd0, 1'b1, 1'b0, 3'd0, data_bits, bit_order, cpha, cpol, 1'b0});
     cpu_write(REG_ADDR_CKDIV, {16'd0, clk_div});
     wait_clks(5);
 
@@ -1769,7 +1767,7 @@ module tb_spi();
     end
     $write("\n");
 
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
     wait_clks(5);
 
     if (err == 0) $display("    => PASS");
@@ -2009,7 +2007,7 @@ module tb_spi();
     $write("\n");
 
     // Restore master mode
-    cpu_write(REG_ADDR_CFG, 32'h0000_0070);
+    cpu_write(REG_ADDR_CFG, CFG_MASTER_LOOPBACK);
     cpu_write(REG_ADDR_IER, 32'h0000_0000);
     wait_clks(5);
 

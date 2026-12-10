@@ -77,7 +77,8 @@ package spi_pkg;
   parameter int REG_ADDR_CFG   = 4;  // Config:       bit0=mode,     bit1=cpol,
                                      //               bit2=cpha,     bit3=bit_order,
                                      //               [7:4]=data_bits,
-                                     //               [10:8]=ss_sel, [11]=chain_en
+                                     //               [10:8]=ss_sel, [11]=chain_en,
+                                     //               [12]=loopback_en
   parameter int REG_ADDR_IER   = 5;  // Interrupt Enable: bit0=done_ie, bit1=rx_valid_ie
   parameter int REG_ADDR_ISR   = 6;  // Interrupt Status (W1C):  bit0=done_is,
                                      //               bit1=rx_valid_is

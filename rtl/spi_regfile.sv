@@ -80,6 +80,7 @@ module spi_regfile #(
   output logic [3:0]  cfg_data_bits,
   output logic [2:0]  cfg_ss_sel,
   output logic        cfg_chain,
+  output logic        cfg_loopback,
 
   // Soft reset pulse (for future use)
   output logic        soft_reset
@@ -138,6 +139,7 @@ module spi_regfile #(
   logic [3:0]  cfg_data_bits_q;
   logic [2:0]  cfg_ss_sel_q;
   logic        cfg_chain_q;
+  logic        cfg_loopback_q;
 
   // SPI_IER
   logic        ier_done_q;
@@ -247,6 +249,7 @@ module spi_regfile #(
       cfg_data_bits_q    <= CFG_DATA_BITS_MAX;  // clamps to max valid for DATA_WIDTH
       cfg_ss_sel_q       <= 3'd0;    // SS0 (first slave)
       cfg_chain_q        <= 1'b0;    // normal mode
+      cfg_loopback_q     <= 1'b0;    // external MISO by default
       ier_done_q         <= 1'b0;
       ier_rx_valid_q     <= 1'b0;
       ier_err_q          <= 1'b0;
@@ -294,6 +297,7 @@ module spi_regfile #(
             // Synthesizable range clamp: cfg_ss_sel must be < NUM_SS
             cfg_ss_sel_q    <= (reg_wdata[10:8] <= CFG_SS_SEL_MAX) ? reg_wdata[10:8] : CFG_SS_SEL_MAX;
             cfg_chain_q     <= reg_wdata[11];
+            cfg_loopback_q  <= reg_wdata[12];
           end
           ADDR_IER: begin
             ier_done_q     <= reg_wdata[0];
@@ -339,7 +343,7 @@ module spi_regfile #(
           ADDR_SR:    reg_rdata <= {26'd0, irq, 1'b0, rx_valid, tx_ready, spi_done, spi_busy};
           ADDR_DR:    reg_rdata <= {{32-DATA_WIDTH{1'b0}}, rx_data};
           ADDR_CKDIV: reg_rdata <= {16'd0, ckdiv_q};
-          ADDR_CFG:   reg_rdata <= {20'd0, cfg_chain_q, cfg_ss_sel_q, cfg_data_bits_q, cfg_bit_order_q, cfg_cpha_q, cfg_cpol_q, cfg_mode_q};
+          ADDR_CFG:   reg_rdata <= {19'd0, cfg_loopback_q, cfg_chain_q, cfg_ss_sel_q, cfg_data_bits_q, cfg_bit_order_q, cfg_cpha_q, cfg_cpol_q, cfg_mode_q};
           ADDR_IER:   reg_rdata <= {29'd0, ier_err_q, ier_rx_valid_q, ier_done_q};
           ADDR_ISR:   reg_rdata <= {29'd0, isr_err_q, isr_rx_valid_q, isr_done_q};
           ADDR_ER:    reg_rdata <= {29'd0, er_rx_overrun_q, er_mode_fault_q, er_timeout_q};
@@ -399,6 +403,7 @@ module spi_regfile #(
   assign cfg_data_bits = cfg_data_bits_q;
   assign cfg_ss_sel    = cfg_ss_sel_q;
   assign cfg_chain     = cfg_chain_q;
+  assign cfg_loopback  = cfg_loopback_q;
 
   // ===========================================================================
   // Interrupt output: OR of masked interrupt status bits
