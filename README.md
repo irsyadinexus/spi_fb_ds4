@@ -220,7 +220,8 @@ Hierarchy and key signals (preset already matches):
 │   ├── spi_slave.sv              # SPI slave controller
 │   └── spi_top.sv                # Top-level integration (master + slave + regfile)
 ├── tb/
-│   └── tb_spi.sv                 # Comprehensive verification testbench
+│   ├── tb_spi.sv                 # Comprehensive verification testbench
+│   └── tb_spi16.sv               # Focused DATA_WIDTH=16 regression
 ├── verilator/
 │   └── testbench.cpp             # Deprecated C++ TB stub (points to veri-sim-sv)
 ├── build/                        # iverilog artifacts (created by make)
