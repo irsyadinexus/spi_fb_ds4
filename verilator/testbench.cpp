@@ -2,8 +2,9 @@
 // NOTE: The C++ testbench approach has been deprecated in favor of the
 // SystemVerilog testbench run through Verilator's --binary --timing mode.
 //
-// The SV testbench (tb/tb_spi.sv) runs identically on both iverilog and
-// Verilator, and passes all 16 configurations on both simulators.
+// The SV testbench (tb/tb_spi.sv) runs on both iverilog and Verilator.
+// Verilator runs the common functional subset; master sweeps and pin-level
+// chain tests are iverilog-only. The 16-bit regression is tb/tb_spi16.sv.
 //
 // To run the Verilator test:
 //   make veri-sim-sv
@@ -18,7 +19,7 @@ int main() {
   printf("║  Use 'make veri-sim-sv' instead        ║\n");
   printf("║  The C++ testbench has been replaced    ║\n");
   printf("║  by the SV binary-mode testbench        ║\n");
-  printf("║  which passes 16/16 on Verilator.      ║\n");
+  printf("║  and the focused 16-bit regression.    ║\n");
   printf("╚════════════════════════════════════════╝\n");
   return 0;
 }

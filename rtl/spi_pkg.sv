@@ -26,7 +26,7 @@ package spi_pkg;
     logic       bit_order;    // Bit order: 0=MSB first, 1=LSB first
     logic       mode;         // Mode: 0=master, 1=slave
     logic [15:0] clk_div;    // Clock divider for master mode
-    logic [3:0] data_bits;   // Number of bits per transfer (1-16)
+    logic [3:0] data_bits;   // Number of bits per transfer minus 1 (N-1)
   } spi_config_t;
 
   // ---------------------------------------------------------------------------
@@ -61,15 +61,15 @@ package spi_pkg;
   // ---------------------------------------------------------------------------
   // These constants define the register map for the host CPU interface.
   // Each register is 32 bits wide. Address is word-aligned (addr = byte_addr / 4).
-  parameter logic [4:0] REG_ADDR_CR    = 5'h00;  // Control:      bit0=start,     bit1=soft_reset
+  parameter logic [4:0] REG_ADDR_CR    = 5'h00;  // Control:      bit0=reserved,  bit1=soft_reset
   parameter logic [4:0] REG_ADDR_SR    = 5'h01;  // Status:       bit0=busy,      bit1=done,
                                                  //               bit2=tx_ready,  bit3=rx_valid,
-                                                 //               bit4=rx_busy,   bit5=irq
+                                                 //               bit4=reserved,  bit5=irq
   parameter logic [4:0] REG_ADDR_DR    = 5'h02;  // Data:         write=TX,      read=RX
   parameter logic [4:0] REG_ADDR_CKDIV = 5'h03;  // Clock Divider: lower 16 bits used
   parameter logic [4:0] REG_ADDR_CFG   = 5'h04;  // Config:       bit0=mode,     bit1=cpol,
                                                  //               bit2=cpha,     bit3=bit_order,
-                                                 //               [7:4]=data_bits,
+                                                 //               [7:4]=data_bits (N-1),
                                                  //               [10:8]=ss_sel, [11]=chain_en,
                                                  //               [12]=loopback_en
   parameter logic [4:0] REG_ADDR_IER   = 5'h05;  // Interrupt Enable: bit0=done_ie, bit1=rx_valid_ie

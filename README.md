@@ -62,8 +62,8 @@ Word-aligned 32-bit registers, accessed over a synchronous single-cycle bus
 
 | Addr | Name    | Access   | Reset      | Description |
 |------|---------|----------|------------|-------------|
-| 0x00 | `SPI_CR` | R/W    | 0x00000000 | Control: bit0 = start, bit1 = soft_reset |
-| 0x01 | `SPI_SR` | R      | (status)   | Status: bit0 = busy, bit1 = done, bit2 = tx_ready, bit3 = rx_valid, bit4 = rx_busy, bit5 = irq |
+| 0x00 | `SPI_CR` | R/W    | 0x00000000 | Control: bit0 = reserved, bit1 = soft_reset |
+| 0x01 | `SPI_SR` | R      | (status)   | Status: bit0 = busy, bit1 = done, bit2 = tx_ready, bit3 = rx_valid, bit4 = reserved, bit5 = irq |
 | 0x02 | `SPI_DR` | R/W    | 0x00000000 | Data: write = TX, read = RX (`[DATA_WIDTH-1:0]`) |
 | 0x03 | `SPI_CKDIV` | R/W | 0x00000018 | Clock divider `[15:0]` (24 → ~1 MHz @ 50 MHz) |
 | 0x04 | `SPI_CFG` | R/W    | 0x00000070 | Config: bit0 = mode (0=master,1=slave), bit1 = cpol, bit2 = cpha, bit3 = bit_order, [7:4] = data_bits (N−1), [10:8] = ss_sel, bit11 = chain_en, bit12 = loopback_en |
@@ -71,16 +71,21 @@ Word-aligned 32-bit registers, accessed over a synchronous single-cycle bus
 | 0x06 | `SPI_ISR` | W1C    | 0x00000000 | Interrupt status: bit0 = done, bit1 = rx_valid, bit2 = error (write 1 to clear; bit2 is the OR of all `SPI_ER` bits) |
 | 0x07 | `SPI_ER`  | W1C    | 0x00000000 | Error status: bit0 = timeout, bit1 = mode_fault, bit2 = rx_overrun |
 
+A master transfer starts when `SPI_DR` is written; `SPI_CR[0]` is reserved.
+
 Error-detection behavior:
 
 - **Timeout watchdog** — a 16-bit counter runs while `spi_busy` is high; overflow
-  (65,536 cycles ≈ 1.3 ms @ 50 MHz) sets `timeout`.
+  (65,536 cycles ≈ 1.3 ms @ 50 MHz) sets `timeout`. It flags the error but does **not**
+  abort the transfer; software must recover explicitly. Very slow dividers or long frames
+  can legitimately exceed the fixed limit.
 - **Mode fault** — writing `SPI_CFG` while a transfer is in progress sets `mode_fault`
   (the shadow mechanism still defers the actual change until idle).
-- **RX overrun** — a new rx-valid event arriving while the previous `rx_valid_is` is still
-  pending sets `rx_overrun`.
+- **RX overrun** — a new rx-valid event arriving while the ISR `rx_valid` bit is still
+  pending (not yet cleared with W1C) sets `rx_overrun`.
 
-`cfg_data_bits` is clamped to `< DATA_WIDTH` and `cfg_ss_sel` to `< NUM_SS` in hardware.
+`cfg_data_bits` stores **N−1** and is clamped to `< DATA_WIDTH`; `cfg_ss_sel` is clamped to
+`< NUM_SS` in hardware.
 
 ### Clock Divider Examples (50 MHz system clock, 8-bit transfers)
 
@@ -131,14 +136,26 @@ Error-detection behavior:
 # Run the full iverilog simulation
 make sim
 
+# Run the focused 16-bit regression (DATA_WIDTH=16)
+make sim16
+
+# Run the simulation with the gated timeout test enabled
+make sim-timeout
+
 # Run the Verilator SV binary-mode simulation
 make veri-sim-sv        # (make veri-sim delegates here)
+
+# Run the standard regression gate (sim + sim16 + veri-sim-sv + lint)
+make check
 
 # View iverilog waveforms with GTKWave
 make waves
 
 # Run lint check (Verilator --lint-only)
 make lint
+
+# Run a Yosys synthesis check
+make synth
 
 # Clean build artifacts
 make clean

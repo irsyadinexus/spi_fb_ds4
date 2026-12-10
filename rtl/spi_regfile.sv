@@ -4,13 +4,14 @@
 //
 // Register Map (word-aligned, 32-bit wide):
 //   Address  Name    Access  Reset          Description
-//   0x00     SPI_CR  R/W     0x00000000     Control (bit 0=start, 1=soft_reset)
+//   0x00     SPI_CR  R/W     0x00000000     Control (bit0=reserved, bit1=soft_reset)
 //   0x01     SPI_SR  R       (status)       Status (bits: 0=busy,1=done,2=tx_ready,
-//                                            3=rx_valid,4=rx_busy,5=irq)
+//                                            3=rx_valid,4=reserved,5=irq)
 //   0x02     SPI_DR  R/W     0x00000000     Data (write=TX, read=RX) [DATA_WIDTH-1:0]
 //   0x03     SPI_CKDIV R/W   0x00000018     Clock divider [15:0] (reset=24 → ~1 MHz @ 50 MHz)
 //   0x04     SPI_CFG R/W     0x00000070     Config: bit0=mode,1=cpol,2=cpha,
-//                                            3=bit_order, [7:4]=data_bits
+//                                            3=bit_order, [7:4]=data_bits (N-1),
+//                                            [10:8]=ss_sel, 11=chain_en, 12=loopback_en
 //   0x05     SPI_IER R/W     0x00000000     Interrupt enable: bit0=done,1=rx_valid,
 //                                            2=error
 //   0x06     SPI_ISR R/WC    0x00000000     Interrupt status: bit0=done,1=rx_valid,
@@ -20,12 +21,14 @@
 //
 // Error detection features:
 //   - Timeout watchdog: 16-bit counter runs while spi_busy is high; overflow
-//     (65536 cycles at 50 MHz ≈ 1.3 ms) sets TIMEOUT_ERR.
+//     (65536 cycles at 50 MHz ≈ 1.3 ms) sets TIMEOUT_ERR. It flags the error
+//     but does not abort the FSM; software must reset/recover explicitly.
+//     Very slow dividers or long frames can legitimately exceed this limit.
 //   - Mode fault: writing SPI_CFG while spi_busy is high sets MODE_FAULT.
 //     (The shadow registers still defer the actual config change until idle,
 //     but the CPU is warned about the attempted mid-transfer write.)
-//   - RX overrun: a new rx_valid event fires while the previous rx_valid_is
-//     bit is still pending (CPU hasn't read DR in time), setting RX_OVERRUN.
+//   - RX overrun: a new rx_valid event fires while the ISR rx_valid bit is
+//     still pending (not yet cleared via W1C), setting RX_OVERRUN.
 //
 // Bus Protocol (synchronous, single-cycle):
 //   1. Cycle 0: Assert reg_cs + reg_we/reg_addr/reg_wdata
@@ -128,7 +131,6 @@ module spi_regfile #(
   // ===========================================================================
 
   // SPI_CR (bits)
-  logic        cr_start_q;
   logic        cr_soft_reset_q;
 
   // SPI_DR — stored TX data
@@ -244,7 +246,6 @@ module spi_regfile #(
   // ===========================================================================
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      cr_start_q        <= 1'b0;
       cr_soft_reset_q    <= 1'b0;
       dr_tx_data_q       <= '0;
       ckdiv_q            <= 16'd24;  // ~1 MHz at 50 MHz system clock
@@ -265,8 +266,7 @@ module spi_regfile #(
       er_mode_fault_q    <= 1'b0;
       er_rx_overrun_q    <= 1'b0;
     end else begin
-      // Default: auto-clear start and soft_reset bits after one cycle
-      cr_start_q        <= 1'b0;
+      // Default: auto-clear the soft_reset bit after one cycle
       cr_soft_reset_q    <= 1'b0;
 
       // Interrupt status: set on events, W1C on writes
@@ -284,7 +284,7 @@ module spi_regfile #(
       if (reg_cs && reg_we) begin
         unique case (reg_addr)
           ADDR_CR: begin
-            cr_start_q        <= reg_wdata[0];
+            // bit0 is reserved; a DR write starts a master transfer.
             cr_soft_reset_q    <= reg_wdata[1];
           end
           ADDR_DR: begin
@@ -346,7 +346,7 @@ module spi_regfile #(
       reg_ack <= reg_cs;
       if (reg_cs && !reg_we) begin
         unique case (reg_addr)
-          ADDR_CR:    reg_rdata <= {30'd0, cr_soft_reset_q, cr_start_q};
+          ADDR_CR:    reg_rdata <= {30'd0, cr_soft_reset_q, 1'b0};
           ADDR_SR:    reg_rdata <= {26'd0, irq, 1'b0, rx_valid, tx_ready, spi_done, spi_busy};
           ADDR_DR:    reg_rdata <= {{32-DATA_WIDTH{1'b0}}, rx_data};
           ADDR_CKDIV: reg_rdata <= {16'd0, ckdiv_q};
