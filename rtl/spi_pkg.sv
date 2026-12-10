@@ -79,5 +79,7 @@ package spi_pkg;
   parameter logic [4:0] REG_ADDR_ER    = 5'h07;  // Error Status (W1C):     bit0=timeout,
                                                  //               bit1=mode_fault,
                                                  //               bit2=rx_overrun
+  parameter logic [4:0] REG_ADDR_TO    = 5'h08;  // Timeout threshold [15:0];
+                                                 //               0=disabled, reset=0xFFFF
 
 endpackage : spi_pkg

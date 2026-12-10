@@ -70,15 +70,17 @@ Word-aligned 32-bit registers, accessed over a synchronous single-cycle bus
 | 0x05 | `SPI_IER` | R/W    | 0x00000000 | Interrupt enable: bit0 = done, bit1 = rx_valid, bit2 = error |
 | 0x06 | `SPI_ISR` | W1C    | 0x00000000 | Interrupt status: bit0 = done, bit1 = rx_valid, bit2 = error (write 1 to clear; bit2 is the OR of all `SPI_ER` bits) |
 | 0x07 | `SPI_ER`  | W1C    | 0x00000000 | Error status: bit0 = timeout, bit1 = mode_fault, bit2 = rx_overrun |
+| 0x08 | `SPI_TO`  | R/W    | 0x0000FFFF | Timeout threshold `[15:0]`; `0` disables the watchdog |
 
 A master transfer starts when `SPI_DR` is written; `SPI_CR[0]` is reserved.
 
 Error-detection behavior:
 
-- **Timeout watchdog** — a 16-bit counter runs while `spi_busy` is high; overflow
-  (65,536 cycles ≈ 1.3 ms @ 50 MHz) sets `timeout`. It flags the error but does **not**
-  abort the transfer; software must recover explicitly. Very slow dividers or long frames
-  can legitimately exceed the fixed limit.
+- **Timeout watchdog** — a 16-bit counter runs while `spi_busy` is high and reaches
+  `SPI_TO` (default 65,535 cycles ≈ 1.3 ms @ 50 MHz). Writing `SPI_TO=0` disables it;
+  software can raise it for slow dividers/long frames or lower it for faster fault
+  detection. It flags the error but does **not** abort the transfer; software must
+  recover explicitly.
 - **Mode fault** — writing `SPI_CFG` while a transfer is in progress sets `mode_fault`
   (the shadow mechanism still defers the actual change until idle).
 - **RX overrun** — a new rx-valid event arriving while the ISR `rx_valid` bit is still
@@ -287,7 +289,7 @@ graph TD
    - Setting `SPI_CFG[12]` (`loopback_en`) routes the internal slave's MISO directly to the master. This provides on-chip self-test without external loopback wiring; when clear, the master reads the external MISO pad.
 
 3. **Production-Grade Error Trapping & Safety**:
-   - **Timeout Watchdog**: A 16-bit counter increments during active bus transfers (`spi_busy`). Overflow (65,536 clock cycles $\approx$ 1.31 ms at 50 MHz) raises `timeout`. It flags but does not abort the transfer; software should reset or recover explicitly.
+   - **Timeout Watchdog**: A 16-bit counter increments during active bus transfers (`spi_busy`) and raises `timeout` when it reaches `SPI_TO` (default 65,535 cycles $\approx$ 1.31 ms at 50 MHz; `0` disables). It flags but does not abort the transfer; software should reset or recover explicitly.
    - **Mode Fault Protection**: Traps conflicting configuration writes during transmission.
    - **RX Overrun**: Detects data corruption when a new frame is received before the host CPU reads previous contents from `SPI_DR`.
    - **W1C & Aggregated Interrupt**: Conforms to standard peripheral interrupt semantics with single-cycle Write-1-to-Clear.

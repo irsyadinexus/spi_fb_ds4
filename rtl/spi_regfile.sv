@@ -18,12 +18,14 @@
 //                                            2=error (OR of all ER bits)
 //   0x07     SPI_ER  R/WC    0x00000000     Error status: bit0=timeout,1=mode_fault,
 //                                            2=rx_overrun (W1C)
+//   0x08     SPI_TO  R/W     0x0000FFFF     Timeout threshold [15:0];
+//                                            0 disables the timeout
 //
 // Error detection features:
-//   - Timeout watchdog: 16-bit counter runs while spi_busy is high; overflow
-//     (65536 cycles at 50 MHz ≈ 1.3 ms) sets TIMEOUT_ERR. It flags the error
-//     but does not abort the FSM; software must reset/recover explicitly.
-//     Very slow dividers or long frames can legitimately exceed this limit.
+//   - Timeout watchdog: 16-bit counter runs while spi_busy is high and sets
+//     TIMEOUT_ERR when it reaches SPI_TO (default 0xFFFF ≈ 1.3 ms at 50 MHz;
+//     0 disables). It flags the error but does not abort the FSM; software must
+//     reset/recover explicitly. Raise SPI_TO for slow dividers/long frames.
 //   - Mode fault: writing SPI_CFG while spi_busy is high sets MODE_FAULT.
 //     (The shadow registers still defer the actual config change until idle,
 //     but the CPU is warned about the attempted mid-transfer write.)
@@ -49,6 +51,7 @@ import spi_pkg::REG_ADDR_CFG;
 import spi_pkg::REG_ADDR_IER;
 import spi_pkg::REG_ADDR_ISR;
 import spi_pkg::REG_ADDR_ER;
+import spi_pkg::REG_ADDR_TO;
 
 module spi_regfile #(
   parameter int DATA_WIDTH = 8,
@@ -106,6 +109,7 @@ module spi_regfile #(
   localparam logic [4:0] ADDR_IER   = REG_ADDR_IER;
   localparam logic [4:0] ADDR_ISR   = REG_ADDR_ISR;
   localparam logic [4:0] ADDR_ER    = REG_ADDR_ER;
+  localparam logic [4:0] ADDR_TO    = REG_ADDR_TO;
 
   // ===========================================================================
   // cfg_data_bits range limit
@@ -138,6 +142,9 @@ module spi_regfile #(
 
   // SPI_CKDIV
   logic [15:0] ckdiv_q;
+
+  // SPI_TO — timeout threshold (0 disables)
+  logic [15:0] to_q;
 
   // SPI_CFG (bits)
   logic        cfg_mode_q;
@@ -189,10 +196,10 @@ module spi_regfile #(
   // ===========================================================================
   // Error detection: Transfer timeout watchdog
   //
-  // A 16-bit counter runs while spi_busy is high. At overflow (65535+1 cycles)
-  // it fires the timeout_ovf event. This catches stuck transfers due to
-  // external slave holding SCLK or other bus errors.
-  // 65536 cycles @ 50 MHz ≈ 1.3 ms (far longer than any normal SPI transfer).
+  // A 16-bit counter runs while spi_busy is high and fires timeout_ovf when
+  // it reaches SPI_TO[15:0]. SPI_TO=0 disables the watchdog. The default
+  // 0xFFFF gives the original ~1.3 ms timeout at 50 MHz; software can raise it
+  // for slow dividers/long frames or lower it for fast fault detection.
   // ===========================================================================
   logic [15:0] watchdog_cnt;
   logic        timeout_ovf;
@@ -203,16 +210,13 @@ module spi_regfile #(
       timeout_ovf  <= 1'b0;
     end else begin
       timeout_ovf <= 1'b0;
-      if (spi_busy) begin
-        if (&watchdog_cnt) begin
-          // All bits 1, next increment will overflow
-          watchdog_cnt <= '0;
-          timeout_ovf  <= 1'b1;
-        end else begin
-          watchdog_cnt <= watchdog_cnt + 1'b1;
-        end
-      end else begin
+      if (!spi_busy || (to_q == 16'd0)) begin
         watchdog_cnt <= '0;
+      end else if (watchdog_cnt >= to_q) begin
+        watchdog_cnt <= '0;
+        timeout_ovf  <= 1'b1;
+      end else begin
+        watchdog_cnt <= watchdog_cnt + 1'b1;
       end
     end
   end
@@ -249,6 +253,7 @@ module spi_regfile #(
       cr_soft_reset_q    <= 1'b0;
       dr_tx_data_q       <= '0;
       ckdiv_q            <= 16'd24;  // ~1 MHz at 50 MHz system clock
+      to_q               <= 16'hFFFF;// default watchdog threshold
       cfg_mode_q         <= 1'b0;    // master
       cfg_cpol_q         <= 1'b0;
       cfg_cpha_q         <= 1'b0;
@@ -292,6 +297,9 @@ module spi_regfile #(
           end
           ADDR_CKDIV: begin
             ckdiv_q <= reg_wdata[15:0];
+          end
+          ADDR_TO: begin
+            to_q <= reg_wdata[15:0];
           end
           ADDR_CFG: begin
             cfg_mode_q      <= reg_wdata[0];
@@ -350,6 +358,7 @@ module spi_regfile #(
           ADDR_SR:    reg_rdata <= {26'd0, irq, 1'b0, rx_valid, tx_ready, spi_done, spi_busy};
           ADDR_DR:    reg_rdata <= {{32-DATA_WIDTH{1'b0}}, rx_data};
           ADDR_CKDIV: reg_rdata <= {16'd0, ckdiv_q};
+          ADDR_TO:    reg_rdata <= {16'd0, to_q};
           ADDR_CFG:   reg_rdata <= {19'd0, cfg_loopback_q, cfg_chain_q, cfg_ss_sel_q, cfg_data_bits_q, cfg_bit_order_q, cfg_cpha_q, cfg_cpol_q, cfg_mode_q};
           ADDR_IER:   reg_rdata <= {29'd0, ier_err_q, ier_rx_valid_q, ier_done_q};
           ADDR_ISR:   reg_rdata <= {29'd0, isr_err_q, isr_rx_valid_q, isr_done_q};

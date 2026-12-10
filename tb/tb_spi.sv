@@ -452,6 +452,20 @@ module tb_spi();
       err = err + 1;
     end
 
+    // Verify default: SPI_TO = 0xFFFF; write/read then restore
+    cpu_read(REG_ADDR_TO, rd);
+    if (rd[15:0] != 16'hFFFF) begin
+      $display("  FAIL: SPI_TO default = 0x%08x (expected 0x0000FFFF)", rd);
+      err = err + 1;
+    end
+    cpu_write(REG_ADDR_TO, 32'h0000_1234);
+    cpu_read(REG_ADDR_TO, rd);
+    if (rd[15:0] != 16'h1234) begin
+      $display("  FAIL: SPI_TO write/read = 0x%08x (expected 0x00001234)", rd);
+      err = err + 1;
+    end
+    cpu_write(REG_ADDR_TO, 32'h0000_FFFF);
+
     // Verify default: IER = 0, ISR = 0
     cpu_read(REG_ADDR_IER, rd);
     if (rd != 32'h0000_0000) begin
@@ -672,6 +686,7 @@ module tb_spi();
     $write("    Timeout test: ");
     cpu_write(REG_ADDR_CFG, {19'd0, 1'b1, 1'b0, 3'd0, 4'd0, 1'b0, 1'b0, 1'b0, 1'b0});
     cpu_write(REG_ADDR_CKDIV, 32'h0000_FFFF);
+    cpu_write(REG_ADDR_TO, 32'h0000_0064);   // timeout after 100 busy cycles
     wait_clks(5);
     timeout = 100;
     cpu_read(REG_ADDR_SR, sr_val);
@@ -703,6 +718,7 @@ module tb_spi();
     // completes, clear any re-fired timeout and interrupt status.
     cpu_write(REG_ADDR_ER, 32'h0000_0007);
     cpu_write(REG_ADDR_ISR, 32'h0000_0007);
+    cpu_write(REG_ADDR_TO, 32'h0000_FFFF);
     cpu_write(REG_ADDR_CKDIV, 32'h0000_0018);
     wait_clks(3);
     $write("\n");
