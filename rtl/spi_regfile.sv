@@ -363,13 +363,18 @@ module spi_regfile #(
   end
 
   // ===========================================================================
-  // Pulse generation: cfg_wr (1-cycle pulse when CFG is written)
+  // Pulse generation: cfg_wr (1-cycle pulse when CFG or CKDIV is written)
+  //
+  // CKDIV is part of the shadowed configuration: without this strobe, writing
+  // SPI_CKDIV would not update cfg_clk_div_shd in spi_top, and the active clock
+  // divider would lag one configuration write behind.
   // ===========================================================================
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n)
       cfg_wr <= 1'b0;
     else
-      cfg_wr <= (reg_cs && reg_we && reg_addr == ADDR_CFG);
+      cfg_wr <= (reg_cs && reg_we &&
+                 (reg_addr == ADDR_CFG || reg_addr == ADDR_CKDIV));
   end
 
   // ===========================================================================
