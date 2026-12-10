@@ -155,9 +155,10 @@ module spi_slave #(
   assign last_bit = (bit_cnt >= cfg_data_bits);
 
   // ---------------------------------------------------------------------------
-  // TX shift register
+  // TX/RX shift registers
   // ---------------------------------------------------------------------------
   logic [DATA_WIDTH-1:0] sr_tx;
+  logic [DATA_WIDTH-1:0] sr_rx;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -249,10 +250,8 @@ module spi_slave #(
   end
 
   // ---------------------------------------------------------------------------
-  // RX shift register
+  // RX shift register (sr_rx is declared with sr_tx above)
   // ---------------------------------------------------------------------------
-  logic [DATA_WIDTH-1:0] sr_rx;
-
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       sr_rx <= '0;
